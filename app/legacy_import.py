@@ -15,15 +15,17 @@ reinterpreted as this app's "demo bed" marker - and old picture paths are
 dead Windows paths), and it never touches anything about sessions/users
 beyond the staff login list itself.
 
-Only the four tables this app has an actual destination for are imported:
+Only the tables this app has an actual destination for are imported:
 STAFF LOGINS (personal), BEDS (SOLARIUM: name/model/price/prep/cool only),
 PRODUCTS (STOKI type 'S'), CLIENTS (KLIENTI -> chip_cards registry, plus a
-virtual card for anyone with a positive balance), SALES HISTORY
-(PLASHTANIA -> sales_log, best-effort - see _map_plashtania_row), and the
-STUDIO IDENTITY (INTERNET -> chip_studio_name/number/psc). Tables with no
-equivalent concept in this app at all (happyhour, messages, KARTIALL,
-FIRMI, PLANNER, PARAMS, CHIPKARTI, TABLICA_CENI's tiered per-minute price
-table) are read but intentionally ignored."""
+virtual card - and its balance - for anyone with a KARTICHIP row; see
+_import_clients for why the balance comes from there and not
+KLIENTI.BALANS), SALES HISTORY (PLASHTANIA -> sales_log, best-effort -
+see _map_plashtania_row), and the STUDIO IDENTITY (INTERNET ->
+chip_studio_name/number/psc). Tables with no equivalent concept in this
+app at all (happyhour, messages, KARTIALL, FIRMI, PLANNER, PARAMS,
+CHIPKARTI, TABLICA_CENI's tiered per-minute price table) are read but
+intentionally ignored."""
 
 import re
 from datetime import datetime
@@ -277,18 +279,28 @@ def _import_products(conn, stoki_rows):
     return count
 
 
-def _import_clients(conn, klienti_rows, plashtania_rows, stoki_lookup):
+def _import_clients(conn, klienti_rows, kartichip_rows, plashtania_rows, stoki_lookup):
     """KLIENTI is the old program's one unified client registry - most
     entries are also chip-card holders (see KARTICHIP.KLIENTNOMER), but
     this app keeps chip cards and virtual cards as two separate,
     independent mechanisms (chipcard.py's balance is never DB-cached), so
     every client becomes a chip_cards registry row (identity only), and
-    anyone with a positive old BALANS *also* gets a brand new virtual
-    card carrying that balance as real, spendable credit - the one piece
-    of this import that represents actual money owed to a real customer,
-    so it's not just dropped. Where exactly that balance came from (which
+    anyone with a registered balance *also* gets a brand new virtual card
+    carrying that balance as real, spendable credit - the one piece of
+    this import that represents actual money owed to a real customer, so
+    it's not just dropped. Where exactly that balance came from (which
     recharge package, bought when) is reconstructed from PLASHTANIA by
     _build_card_lots rather than dumped in as one anonymous lump.
+
+    The balance itself comes from KARTICHIP.SUMA (joined on
+    KLIENTNOMER == this client's NOMER), not KLIENTI.BALANS - confirmed
+    directly by the studio: BALANS's own meaning has drifted over time
+    into "this client's total lifetime turnover", not their current
+    balance, despite still looking plausible at a glance (it's the right
+    order of magnitude, just the wrong number entirely). A client with no
+    KARTICHIP row at all never held a virtual-card balance in the old
+    program, so no card is created for them here (they still get the
+    chip_cards registry row below, same as everyone else).
 
     The virtual card's own id is set explicitly to the old client number
     (NOMER) instead of letting SQLite autoincrement it - cards.id is
@@ -325,6 +337,16 @@ def _import_clients(conn, klienti_rows, plashtania_rows, stoki_lookup):
         if client_number is None or client_number < 0:
             continue
         by_client_number[client_number] = row  # last occurrence wins
+
+    # One row per client in the real export seen so far (no duplicates
+    # found), so last-occurrence-wins here is just defensive consistency
+    # with the same pattern used everywhere else in this file.
+    balance_by_client = {}
+    for row in kartichip_rows:
+        client_number = row.get("KLIENTNOMER")
+        if client_number is None:
+            continue
+        balance_by_client[client_number] = round(max(0.0, _num(row.get("SUMA"))), 2)
 
     # Every barcode-card recharge event, grouped by client and dated -
     # OTCHIPKARTA is the client's number regardless of which payment
@@ -367,9 +389,9 @@ def _import_clients(conn, klienti_rows, plashtania_rows, stoki_lookup):
         )
         chip_count += 1
 
-        balance = _num(row.get("BALANS"), default=0.0)
-        if balance <= 0:
-            continue
+        if client_number not in balance_by_client:
+            continue  # no KARTICHIP row at all - never had a virtual-card balance
+        balance = balance_by_client[client_number]
         conn.execute(
             "INSERT INTO cards (id, deposit_amount, status, created_at, name, phone) "
             "VALUES (?, 0, 'active', ?, ?, ?)",
@@ -386,7 +408,7 @@ def _import_clients(conn, klienti_rows, plashtania_rows, stoki_lookup):
 
 def _build_card_lots(conn, card_id, balance, recharges, recharge_option_cache, now):
     """Rebuilds this client's card_lots to match their known, authoritative
-    current balance (KLIENTI.BALANS, in `balance`) exactly, while keeping
+    current balance (KARTICHIP.SUMA, in `balance`) exactly, while keeping
     as much of their real recharge history as PLASHTANIA actually shows:
 
     - No recharge history found at all -> one generic, unlinked lot for
@@ -407,13 +429,19 @@ def _build_card_lots(conn, card_id, balance, recharges, recharge_option_cache, n
     recharge_option_cache is shared across all clients in one import run,
     so the same "Карта 30 евро"-style package becomes one recharge_option
     row (reused if a matching one already exists), not a new one per
-    client. Returns how many new recharge_options this call created."""
+    client. Returns how many new recharge_options this call created.
+
+    A card can legitimately have a zero balance (spent all the way down,
+    or just never recharged) - card_lots.virtual_amount has its own
+    CHECK (> 0), so a zero-balance card with no history simply gets no
+    lot at all here, rather than one lot "for" a zero amount."""
     if not recharges:
-        conn.execute(
-            "INSERT INTO card_lots (card_id, recharge_option_id, virtual_amount, "
-            "remaining_amount, cash_price, created_at) VALUES (?, NULL, ?, ?, ?, ?)",
-            (card_id, balance, balance, balance, now),
-        )
+        if balance > 0:
+            conn.execute(
+                "INSERT INTO card_lots (card_id, recharge_option_id, virtual_amount, "
+                "remaining_amount, cash_price, created_at) VALUES (?, NULL, ?, ?, ?, ?)",
+                (card_id, balance, balance, balance, now),
+            )
         return 0
 
     options_created = 0
@@ -625,7 +653,8 @@ def import_legacy_database(raw_bytes):
             beds_n = _import_beds(conn, tables.get("SOLARIUM", []))
             products_n = _import_products(conn, tables.get("STOKI", []))
             chip_n, cards_n, recharge_options_n, card_ids_created = _import_clients(
-                conn, tables.get("KLIENTI", []), tables.get("PLASHTANIA", []), stoki_lookup
+                conn, tables.get("KLIENTI", []), tables.get("KARTICHIP", []),
+                tables.get("PLASHTANIA", []), stoki_lookup,
             )
             psc_set, studio_number = _import_studio_identity(conn, tables.get("INTERNET", []))
             sales_n = _import_sales_log(
