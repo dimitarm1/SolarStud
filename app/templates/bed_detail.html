@@ -116,7 +116,7 @@
           </form>
         </div>
         <p class="settings-hint" id="stop-hint" {{ 'hidden' if not (bed.stage == 'active' and bed.cool_min_session) }}>
-          Спирането сега първо ще охлади леглото ({{ bed.cool_min_session }} мин) - натиснете отново по
+          Спирането сега първо ще охлади солариума ({{ bed.cool_min_session }} мин) - натиснете отново по
           време на охлаждане, за да прекратите сесията веднага.
         </p>
       </div>
@@ -146,7 +146,7 @@
   </div>
 
   <div class="settings-panel" id="bed-settings-panel" hidden>
-    <h3 class="settings-panel__title">Настройки на леглото</h3>
+    <h3 class="settings-panel__title">Настройки на солариума</h3>
     <form class="settings-form" method="post" action="{{ url_for('update_bed_settings', bed_id=bed.id) }}">
       <div class="settings-grid">
         <label class="field">

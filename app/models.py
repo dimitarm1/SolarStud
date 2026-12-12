@@ -720,7 +720,7 @@ def start_session_with_payment(bed_id, total_min=DEFAULT_SESSION_MINUTES,
                     card_id if (not use_chip and card_amount > 0) else None,
                 ),
             )
-            description = f"Солариум легло №{bed_id}, {total_min} мин"
+            description = f"Солариум №{bed_id}, {total_min} мин"
             if use_chip:
                 description += f", чип карта №{chip_result['client_number']}{chip_result['studio_note']}"
             sales.record_sale(
@@ -879,7 +879,7 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
         session = _current_session(conn, bed_id)
         stage = _stage_and_remaining(session)[0] if session is not None else None
         if stage != "prep":
-            raise sales.PaymentError("Минути могат да се добавят само докато леглото е в подготовка.")
+            raise sales.PaymentError("Минути могат да се добавят само докато солариумът е в подготовка.")
         if not _session_main_known(conn, session["id"]):
             raise sales.PaymentError(
                 "Сесията е пусната от контролера - времето ѝ не е известно и не може да се удължи оттук."
@@ -931,7 +931,7 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
                  cash_amount, card_amount, paid_by_card_id, session["id"]),
             )
             description = (
-                f"Добавени {added_min} мин към солариум легло №{bed_id} "
+                f"Добавени {added_min} мин към солариум №{bed_id} "
                 f"({session['total_min']} → {new_total_min} мин)"
             )
             if use_chip:

@@ -502,7 +502,7 @@
             let label = `Адрес ${ctrl.address} — ${HW_STATUS_LABELS_BG[ctrl.status] || ctrl.status}`;
             if (ctrl.remaining_min) label += ` (${ctrl.remaining_min} мин)`;
             if (ctrl.in_use_by_bed_id) {
-              label += ` · вече се използва от легло №${ctrl.in_use_by_bed_id}`;
+              label += ` · вече се използва от солариум №${ctrl.in_use_by_bed_id}`;
               opt.disabled = true;
             }
             opt.textContent = label;
@@ -763,7 +763,7 @@
         return;
       }
       paymentCardBalanceAmount.textContent = `${data.card_balance_after.toFixed(2)} €`;
-      paymentCardBalanceMinutes.textContent = `(≈ ${data.card_minutes_after.toFixed(1)} мин на това легло)`;
+      paymentCardBalanceMinutes.textContent = `(≈ ${data.card_minutes_after.toFixed(1)} мин на този солариум)`;
       paymentCardBalanceInfo.hidden = false;
     }
 

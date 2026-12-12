@@ -248,7 +248,7 @@ def set_time_on(ser, address, pre_min, main_min, cool_min, retries=SET_TIME_RETR
         except SetTimeError as exc:
             last_exc = exc
     raise SetTimeError(
-        f"Леглото на адрес {address} не отговори след {retries} опита. "
+        f"Солариумът на адрес {address} не отговори след {retries} опита. "
         f"Проверете дали е включено и в обхват. ({last_exc})"
     ) from last_exc
 

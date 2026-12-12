@@ -40,7 +40,7 @@ db.init_db()
 VERSION = "V1.2"
 
 NAV_ITEMS = [
-    {"id": "tanning", "label": "Солариум", "icon": "sun"},
+    {"id": "tanning", "label": "Солариуми", "icon": "sun"},
     {"id": "cosmetics", "label": "Козметика", "icon": "leaf"},
     {"id": "services", "label": "Услуги", "icon": "sparkle"},
     {"id": "cards", "label": "Карти", "icon": "card"},
@@ -425,7 +425,7 @@ def studio_import_legacy():
 
     message = (
         f"Данните от старата програма са внесени: {counts['users']} служители, "
-        f"{counts['beds']} легла обновени, {counts['products']} продукта, "
+        f"{counts['beds']} солариуми обновени, {counts['products']} продукта, "
         f"{counts['chip_cards']} чип клиента, {counts['cards']} виртуални карти с баланс "
         f"({counts['recharge_options']} опции за презареждане добавени от историята), "
         f"{counts['sales_log']} реда в дневника (приблизително пренесени). "

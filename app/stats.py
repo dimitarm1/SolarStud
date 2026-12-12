@@ -33,7 +33,7 @@ BREAKDOWNS = [
     {"id": "weekday", "label": "По ден от седмицата"},
     {"id": "hour", "label": "По час от деня"},
     {"id": "month", "label": "По месец"},
-    {"id": "bed", "label": "По легло"},
+    {"id": "bed", "label": "По солариум"},
     {"id": "product", "label": "По продукт"},
     {"id": "service", "label": "По услуга"},
     {"id": "recharge_option", "label": "По вид презареждане"},

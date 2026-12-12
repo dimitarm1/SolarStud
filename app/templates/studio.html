@@ -38,13 +38,13 @@
   <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Настройки на студиото</h3>
     <p class="settings-hint settings-hint--lead">
-      Изберете колко солариумни легла да се показват на страница Солариум.
+      Изберете колко солариуми да се показват на страница Солариуми.
     </p>
 
     <form class="settings-form" method="post" action="{{ url_for('studio_set_bed_count') }}">
       <div class="slider-field">
         <div class="slider-field__header">
-          <span class="slider-field__label">Брой солариумни легла</span>
+          <span class="slider-field__label">Брой солариуми</span>
           <span class="slider-field__value" id="bed-count-value">{{ bed_count }}</span>
         </div>
         <div class="slider-field__track-wrap">
@@ -69,8 +69,8 @@
       </div>
 
       <p class="settings-hint">
-        Увеличаването на броя добавя нови неконфигурирани легла — отворете всяко от тях, за да зададете
-        име, модел и други детайли. Намаляването трайно премахва леглата с най-висок номер и тяхната
+        Увеличаването на броя добавя нови неконфигурирани солариуми — отворете всеки от тях, за да зададете
+        име, модел и други детайли. Намаляването трайно премахва солариумите с най-висок номер и тяхната
         история на сесиите.
       </p>
 
@@ -129,7 +129,7 @@
   <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Връзка с контролера</h3>
     <p class="settings-hint settings-hint--lead">
-      Серийният порт, използван за връзка с контролерите на солариумните легла (кабелно или чрез
+      Серийният порт, използван за връзка с контролерите на солариумите (кабелно или чрез
       безжична връзка HC-12), на 1200 бода — вижте protocol.md за подробности.
     </p>
 
@@ -321,10 +321,10 @@
 
   {% if recharge_options %}
   <div class="settings-panel settings-panel--static">
-    <h3 class="settings-panel__title">Цени по легла за опциите</h3>
+    <h3 class="settings-panel__title">Цени по солариуми за опциите</h3>
     <p class="settings-hint settings-hint--lead">
-      Цена на минута за всяко легло при плащане с карта, заредена чрез съответната опция. Празно поле
-      означава да се ползва стандартната цена на леглото.
+      Цена на минута за всеки солариум при плащане с карта, заредена чрез съответната опция. Празно поле
+      означава да се ползва стандартната цена на солариума.
     </p>
 
     {% for option in recharge_options %}
@@ -367,9 +367,9 @@
     <p class="settings-hint settings-hint--lead">
       Изберете .sql файла, изнесен от старата програма (SolarStud). Това ще
       <strong>замени</strong> служителите, продуктите, клиентите (виртуални и чип карти) и
-      дневника с продажби с данните от файла. Настройките на леглата (цена, предварително/охлаждане
+      дневника с продажби с данните от файла. Настройките на солариумите (цена, предварително/охлаждане
       време) и идентичността на студиото за чип карти ще бъдат обновени, но адресите на
-      контролерите и снимките на леглата няма да бъдат пипнати.
+      контролерите и снимките на солариумите няма да бъдат пипнати.
     </p>
     <form class="settings-form" method="post" action="{{ url_for('studio_import_legacy') }}"
           enctype="multipart/form-data"
