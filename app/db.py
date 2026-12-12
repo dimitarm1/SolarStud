@@ -148,8 +148,45 @@ def run_migrations():
 
 # --- Backups ----------------------------------------------------------------
 
+def _extra_backup_paths():
+    """Raw SQL rather than going through models.py (which itself imports
+    this module) - this module stays self-contained with no dependency
+    the other way around. Defensive against the settings table/column not
+    existing yet (e.g. called mid-recovery, before migrations have run) -
+    returns no extra destinations rather than raising, same spirit as
+    integrity_check's own defensiveness below."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            row = conn.execute("SELECT extra_backup_paths FROM settings WHERE id = 1").fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return []
+    if not row or not row[0]:
+        return []
+    return [p.strip() for p in row[0].split(";") if p.strip()]
+
+
+def _copy_backup_to_extra_paths(backup_path):
+    for raw_path in _extra_backup_paths():
+        try:
+            dest_dir = Path(raw_path)
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(backup_path, dest_dir / backup_path.name)
+        except OSError as exc:
+            # A missing drive letter, an unplugged USB stick, or no
+            # permission on one destination must never stop the primary
+            # backup (already safely written to BACKUP_DIR by the time
+            # this runs) or any of the other configured destinations.
+            print(f"[backup] could not copy backup to {raw_path!r}: {exc}")
+
+
 def create_backup():
-    """Snapshot the live database (safe under WAL) and prune old backups."""
+    """Snapshot the live database (safe under WAL), prune old backups in
+    BACKUP_DIR, and copy the fresh backup into every extra path configured
+    on the Studio page (not pruned there - an external backup drive is
+    meant to accumulate, not rotate)."""
     _ensure_dirs()
     if not DB_PATH.exists():
         return None
@@ -168,6 +205,7 @@ def create_backup():
         src.close()
 
     _prune_backups()
+    _copy_backup_to_extra_paths(backup_path)
     return backup_path
 
 

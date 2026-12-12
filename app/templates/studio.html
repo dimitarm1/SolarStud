@@ -103,6 +103,30 @@
   </div>
 
   <div class="settings-panel settings-panel--static">
+    <h3 class="settings-panel__title">Резервни копия</h3>
+    <p class="settings-hint settings-hint--lead">
+      Допълнителни папки, в които да се запазва копие от всяко автоматично резервно копие на базата
+      данни (напр. друг диск или USB устройство) — разделени с точка и запетая (;). Пълен път, на
+      Windows с буквата на диска (напр. <code>D:\SolarStudioBackups</code>). Папките се създават
+      автоматично, ако липсват; ако някоя временно не е налична (изваден USB и т.н.), копирането там
+      просто се пропуска, без да засяга останалите резервни копия.
+    </p>
+
+    <form class="settings-form" method="post" action="{{ url_for('studio_set_extra_backup_paths') }}">
+      <label class="field">
+        <span class="field__label">Папки за резервни копия</span>
+        <textarea class="field__input" name="extra_backup_paths" rows="2"
+                  placeholder="D:\SolarStudioBackups;E:\Backups\SolarStudio">{{ extra_backup_paths }}</textarea>
+      </label>
+
+      <button class="action-btn action-btn--start" type="submit">
+        {{ icon('check', 'action-icon') }}
+        <span>Запази</span>
+      </button>
+    </form>
+  </div>
+
+  <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Връзка с контролера</h3>
     <p class="settings-hint settings-hint--lead">
       Серийният порт, използван за връзка с контролерите на солариумните легла (кабелно или чрез

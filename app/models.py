@@ -607,6 +607,29 @@ def set_default_card_deposit(amount):
     return amount
 
 
+def get_extra_backup_paths_text():
+    """The raw, as-typed setting (for display/editing) - see
+    db._extra_backup_paths for the parsed list actually used when a
+    backup is taken."""
+    conn = db.get_connection()
+    try:
+        row = conn.execute("SELECT extra_backup_paths FROM settings WHERE id = 1").fetchone()
+        return row["extra_backup_paths"] if row is not None else ""
+    finally:
+        conn.close()
+
+
+def set_extra_backup_paths(text):
+    text = (text or "").strip()
+    conn = db.get_connection()
+    try:
+        with db.transaction(conn):
+            conn.execute("UPDATE settings SET extra_backup_paths = ? WHERE id = 1", (text,))
+    finally:
+        conn.close()
+    return text
+
+
 # --- sessions ------------------------------------------------------------
 
 def _require_serial_port():

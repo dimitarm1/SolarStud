@@ -342,6 +342,7 @@ def studio():
         chip_known_studio_numbers=models.get_chip_known_studio_numbers_text(),
         chip_psc=models.get_chip_psc(),
         default_card_deposit=models.get_default_card_deposit(),
+        extra_backup_paths=models.get_extra_backup_paths_text(),
         error=request.args.get("error"),
         message=request.args.get("message"),
     )
@@ -367,6 +368,13 @@ def studio_set_serial_port():
 @auth.admin_required
 def studio_set_default_card_deposit():
     models.set_default_card_deposit(request.form.get("default_card_deposit", type=float, default=0.0))
+    return redirect(url_for("studio"))
+
+
+@app.route("/studio/extra-backup-paths", methods=["POST"])
+@auth.admin_required
+def studio_set_extra_backup_paths():
+    models.set_extra_backup_paths(request.form.get("extra_backup_paths", ""))
     return redirect(url_for("studio"))
 
 
