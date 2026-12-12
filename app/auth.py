@@ -185,8 +185,17 @@ def admin_required(view):
     no-active-admin bypass state, which counts as admin (see any_active_admin_exists)."""
     @wraps(view)
     def wrapped(*args, **kwargs):
-        user = getattr(g, "current_user", None)
-        if user is not None and user["role"] != "admin":
+        if not is_admin():
             abort(403)
         return view(*args, **kwargs)
     return wrapped
+
+
+def is_admin():
+    """True for an actual admin, and also in the no-active-admin bypass
+    state (g.current_user is None then - see any_active_admin_exists) -
+    same rule admin_required enforces, exposed here for routes that stay
+    reachable by every role but still need to tell them apart for what
+    they're allowed to see within the page (e.g. protocol())."""
+    user = getattr(g, "current_user", None)
+    return user is None or user["role"] == "admin"

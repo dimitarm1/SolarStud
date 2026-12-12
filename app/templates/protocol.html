@@ -26,12 +26,16 @@
     </a>
   </div>
 
+  {% if is_admin %}
   <form class="protocol-date-form" method="get" action="{{ url_for('protocol') }}">
     <label class="field field--row">
       <span class="field__label">Дата</span>
       <input class="field__input" type="date" name="date" value="{{ date }}" onchange="this.form.submit()">
     </label>
   </form>
+  {% else %}
+  <p class="settings-hint">Дневен протокол за днес, {{ date }}.</p>
+  {% endif %}
 
   <div class="protocol-summary">
     <div class="protocol-summary__item"><span>В брой</span><strong>{{ "%.2f"|format(summary.totals.cash_total) }} €</strong></div>

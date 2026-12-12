@@ -1031,9 +1031,14 @@ def app_info():
 
 
 @app.route("/protocol")
-@auth.admin_required
 def protocol():
-    date = request.args.get("date") or datetime.now().strftime("%Y-%m-%d")
+    today = datetime.now().strftime("%Y-%m-%d")
+    is_admin = auth.is_admin()
+    # A regular user sees only today's protocol, full stop - the date
+    # picker is hidden for them in the template, but the real restriction
+    # has to live here too, since a date in the URL is just as easy to
+    # type by hand as to pick from the calendar.
+    date = (request.args.get("date") or today) if is_admin else today
     return render_template(
         "protocol.html",
         version=VERSION,
@@ -1041,6 +1046,7 @@ def protocol():
         bottom_buttons=BOTTOM_BUTTONS,
         server_time=datetime.now().strftime("%H:%M:%S"),
         date=date,
+        is_admin=is_admin,
         entries=sales.list_sales_log(date=date),
         summary=sales.sales_log_summary(date=date),
         kind_labels=_HISTORY_KIND_LABELS,
@@ -1048,9 +1054,9 @@ def protocol():
 
 
 @app.route("/protocol/print")
-@auth.admin_required
 def protocol_print():
-    date = request.args.get("date") or datetime.now().strftime("%Y-%m-%d")
+    today = datetime.now().strftime("%Y-%m-%d")
+    date = (request.args.get("date") or today) if auth.is_admin() else today
     summary = sales.sales_log_summary(date=date)
     return render_template(
         "card_print.html",
