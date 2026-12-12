@@ -133,8 +133,9 @@
   <div class="print-note">{{ note }}</div>
   {% endif %}
 
+  {% if filter_action %}
   <form class="print-filter no-print" method="get" action="{{ filter_action }}">
-    {% for key, value in filter_hidden.items() %}
+    {% for key, value in (filter_hidden or {}).items() %}
     <input type="hidden" name="{{ key }}" value="{{ value }}">
     {% endfor %}
     <label>От <input type="date" name="date_from" value="{{ date_from }}"></label>
@@ -142,6 +143,7 @@
     <button type="submit">Филтрирай</button>
     {% if date_from or date_to %}<a href="{{ filter_action }}">Изчисти</a>{% endif %}
   </form>
+  {% endif %}
 
   <div class="protocol-summary">
     <div class="protocol-summary__item"><span>В брой</span><strong>{{ "%.2f"|format(totals.cash_total) }} €</strong></div>
