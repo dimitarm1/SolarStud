@@ -149,7 +149,7 @@
 {% endmacro %}
 
 {% macro bottom_link(btn, href) %}
-<a class="bottom-btn" href="{{ href }}">
+<a class="bottom-btn" href="{{ href }}" data-id="{{ btn.id }}">
   {{ icon(btn.icon, 'bottom-btn-icon') }}
   <span>{{ btn.label }}</span>
 </a>

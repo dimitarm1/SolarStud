@@ -638,6 +638,27 @@
     });
   });
 
+  // The bottom bar's "Информация" button looks like a plain about-this-app
+  // link (see app.py's BOTTOM_BUTTONS/app_info) - a normal click just
+  // follows its href there. Double right-clicking it instead opens the
+  // real Protocol report. The native context menu is suppressed on every
+  // right-click here regardless of count, so it never flashes on screen
+  // even for a single right-click.
+  const infoBtn = document.querySelector('.bottom-btn[data-id="protocol"]');
+  if (infoBtn) {
+    let lastRightClickAt = 0;
+    infoBtn.addEventListener("contextmenu", (evt) => {
+      evt.preventDefault();
+      const now = Date.now();
+      if (now - lastRightClickAt < 500) {
+        lastRightClickAt = 0;
+        window.location.href = "/protocol";
+      } else {
+        lastRightClickAt = now;
+      }
+    });
+  }
+
   // Session payment: a client card is found by typing part of its number,
   // owner name, or phone (a plain <select> of every active card doesn't
   // scale once a studio has issued hundreds of cards - same reasoning as

@@ -1,4 +1,5 @@
 import os
+import sys
 import threading
 import time
 import urllib.error
@@ -47,7 +48,12 @@ NAV_ITEMS = [
 ]
 
 BOTTOM_BUTTONS = [
-    {"id": "protocol", "label": "Протокол", "icon": "protocol"},
+    # Label/icon deliberately look like a plain "about this app" button -
+    # a normal click goes to app_info (build/version/studio name/db path),
+    # and the real financial Protocol page is only reachable by double
+    # right-clicking this same button (main.js) - see app_info's own
+    # docstring for why this is just UI obscurity, not new access control.
+    {"id": "protocol", "label": "Информация", "icon": "protocol"},
     {"id": "stats", "label": "Статистика", "icon": "chart"},
     {"id": "cosmetics", "label": "Козметика", "icon": "leaf"},
     {"id": "services", "label": "Услуги", "icon": "sparkle"},
@@ -989,6 +995,38 @@ def clients_export_ics():
         _build_birthdays_ics(clients),
         mimetype="text/calendar",
         headers={"Content-Disposition": "attachment; filename=birthdays.ics"},
+    )
+
+
+@app.route("/info")
+def app_info():
+    """A deliberately unremarkable "about this app" page - what the
+    Protocol bottom button actually opens on a normal click now (see
+    BOTTOM_BUTTONS), so its real destination (the financial Protocol
+    report, still gated by @auth.admin_required exactly as before) isn't
+    advertised by the button's own label. This page itself is not
+    access-gated: there's nothing sensitive on it, and gating it would
+    itself be a tell (a 403 here would announce something's hidden).
+
+    "Build date" is the running program's own file mtime - sys.executable
+    for a packaged .exe (set the moment build_exe.bat produced it), or
+    this source file's own mtime in dev mode - rather than a manually
+    maintained constant, which is exactly the kind of thing that quietly
+    goes stale by the second release."""
+    build_path = Path(sys.executable) if getattr(sys, "frozen", False) else Path(__file__)
+    try:
+        build_date = datetime.fromtimestamp(build_path.stat().st_mtime).strftime("%d.%m.%Y %H:%M")
+    except OSError:
+        build_date = "—"
+    return render_template(
+        "info.html",
+        version=VERSION,
+        nav_items=NAV_ITEMS,
+        bottom_buttons=BOTTOM_BUTTONS,
+        server_time=datetime.now().strftime("%H:%M:%S"),
+        build_date=build_date,
+        studio_name=models.get_chip_studio_identity()["name"],
+        db_path=str(db.DB_PATH),
     )
 
 
