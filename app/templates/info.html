@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon, nav_link, bottom_link %}
+
+{% block title %}Solar Studio — Информация{% endblock %}
+
+{% block sidebar %}
+<nav class="sidebar">
+  {% set page_urls = {'studio': url_for('studio'), 'cosmetics': url_for('cosmetics_page'), 'services': url_for('services_page'),
+                       'cards': url_for('cards_page'), 'tanning': url_for('index')} %}
+  {% for item in nav_items %}
+    {{ nav_link(item, '', page_urls[item.id]) }}
+  {% endfor %}
+</nav>
+{% endblock %}
+
+{% block content %}
+<section class="view view-detail">
+  <a class="back-link" href="{{ url_for('index') }}">
+    {{ icon('back', 'back-icon') }}
+    <span>Назад</span>
+  </a>
+
+  <div class="settings-panel settings-panel--static">
+    <h3 class="settings-panel__title">Информация за приложението</h3>
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <tbody>
+          <tr><th>Студио</th><td>{{ studio_name }}</td></tr>
+          <tr><th>Версия</th><td>{{ version }}</td></tr>
+          <tr><th>Дата на версията</th><td>{{ build_date }}</td></tr>
+          <tr><th>База данни</th><td>{{ db_path }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block bottom_buttons %}
+{% set page_urls = {'studio': url_for('studio'), 'cosmetics': url_for('cosmetics_page'), 'services': url_for('services_page'),
+                     'cards': url_for('cards_page'), 'protocol': url_for('app_info'),
+                     'stats': url_for('stats_page'), 'users': url_for('users_page')} %}
+{% for btn in bottom_buttons %}
+  {{ bottom_link(btn, page_urls[btn.id]) }}
+{% endfor %}
+{% endblock %}
