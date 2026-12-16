@@ -703,6 +703,20 @@
     // Esc closes the dialog natively without submitting - same as "Не".
   }
 
+  // A card that can't cover the whole session: the operator has to agree to
+  // collect the rest in cash before the form is submitted.
+  function askLowBalance(cardAmount, cashAmount, form) {
+    const adding = parseFloat(document.getElementById("session-length").dataset.baseMin || "0") > 0;
+    askConfirm(
+      "Балансът по картата не стига!\n\n" +
+        `От картата: ${cardAmount.toFixed(2)} €\n` +
+        `Вземете в брой: ${cashAmount.toFixed(2)} €\n\n` +
+        (adding ? "Да се добавят ли минутите?" : "Да започне ли сесията?"),
+      adding ? "Да, добави" : "Да, старт",
+      form
+    );
+  }
+
   const extendToggle = document.getElementById("extend-toggle");
   const extendPanel = document.getElementById("extend-panel");
   if (extendToggle && extendPanel) {
@@ -803,13 +817,14 @@
       const url = quoteUrl();
       const seq = ++quoteSeq;
       clearTimeout(quoteTimer);
+      if (!cardId) return; // plain cash, see updateCashDueLocally (or a chip card, below)
       quoteTimer = setTimeout(async () => {
         try {
           const res = await fetch(url);
           if (!res.ok) return;
           const data = await res.json();
           if (seq !== quoteSeq || paymentCardIdInput.value !== cardId) return;
-          if (cardId) showCardAmount(data.card_amount, data.card_amount_max);
+          showCardAmount(data.card_amount, data.card_amount_max);
           paymentCashDue.textContent = `${data.cash_amount.toFixed(2)} €`;
           renderCardBalanceInfo(data);
         } catch (err) {
@@ -838,6 +853,7 @@
     function selectCard(card) {
       showScanError("");
       paymentCardIdInput.value = card.id;
+      paymentCardIdInput.dispatchEvent(new Event("change")); // drops a chip card, see below
       selectedBalance = card.balance;
       paymentCardSearchInput.value = card.label;
       paymentCardResults.hidden = true;
@@ -1001,15 +1017,7 @@
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
           if (data.cash_amount > 0) {
-            const adding = parseFloat(sessionLengthInput.dataset.baseMin || "0") > 0;
-            askConfirm(
-              "Балансът по картата не стига!\n\n" +
-                `От картата: ${data.card_amount.toFixed(2)} €\n` +
-                `Вземете в брой: ${data.cash_amount.toFixed(2)} €\n\n` +
-                (adding ? "Да се добавят ли минутите?" : "Да започне ли сесията?"),
-              adding ? "Да, добави" : "Да, старт",
-              paymentForm
-            );
+            askLowBalance(data.card_amount, data.cash_amount, paymentForm);
           } else {
             paymentForm.submit(); // skips this listener
           }
@@ -1066,18 +1074,21 @@
   }
 
   // Chip card payment on the session-start form - the physical card IS
-  // the balance, so there's no search: just read whatever's inserted.
+  // the balance, so there's no search: the reader is polled and a card is
+  // read and used as soon as it's inserted, and dropped when it's removed.
   // Mutually exclusive with the virtual card above - picking one clears
   // the other, since starting a session only ever applies one payment
   // source (see models.start_session_with_payment).
-  const paymentChipReadBtn = document.getElementById("payment-chip-read-btn");
+  const paymentChipSection = document.getElementById("payment-chip-section");
   const paymentChipAmountField = document.getElementById("payment-chip-amount-field");
   const paymentChipAmountInput = document.getElementById("payment-chip-amount");
   const paymentChipInfo = document.getElementById("payment-chip-info");
 
-  if (paymentChipReadBtn && paymentChipAmountField && paymentChipAmountInput && paymentChipInfo) {
-    const chipBedId = paymentChipReadBtn.dataset.bedId;
-    const chipPricePerMin = parseFloat(paymentChipReadBtn.dataset.pricePerMin || "0");
+  if (paymentChipSection && paymentChipAmountField && paymentChipAmountInput && paymentChipInfo) {
+    const CHIP_HINT = "Поставете чип картата в четеца.";
+    const chipBedId = paymentChipSection.dataset.bedId;
+    const chipPricePerMin = parseFloat(paymentChipSection.dataset.pricePerMin || "0");
+    const chipForm = paymentChipAmountInput.form;
     let chipBalance = 0;
     let chipClientNumber = null;
     let chipQuoteTimer = null;
@@ -1097,11 +1108,25 @@
       }
     }
 
+    // What's left to pay in cash, or null while a barcode card is paying.
+    function chipCashDue() {
+      if (paymentCardIdInput && paymentCardIdInput.value) return null;
+      const chipAmount = chipClientNumber === null ? 0 : parseFloat(paymentChipAmountInput.value || "0");
+      return Math.max(0, Math.round((chipTotalMin() * chipPricePerMin - chipAmount) * 100) / 100);
+    }
+
+    function showChipCashDue() {
+      const cash = chipCashDue();
+      if (paymentCashDue && cash !== null) paymentCashDue.textContent = `${cash.toFixed(2)} €`;
+    }
+
     function clearChipSelection() {
+      clearTimeout(chipQuoteTimer);
       chipClientNumber = null;
       chipBalance = 0;
       paymentChipAmountField.hidden = true;
       paymentChipAmountInput.value = 0;
+      showChipCashDue();
     }
 
     function updateChipAmountBounds() {
@@ -1122,6 +1147,8 @@
 
     function fetchChipQuote() {
       if (!chipBedId || chipClientNumber === null) return;
+      showChipCashDue();
+      const clientNumber = chipClientNumber;
       const params = new URLSearchParams({
         bed_id: chipBedId,
         total_min: chipTotalMin(),
@@ -1133,7 +1160,7 @@
           const res = await fetch(`/api/chipcard/quote?${params.toString()}`);
           if (!res.ok) return;
           const data = await res.json();
-          if (data.error) return;
+          if (data.error || chipClientNumber !== clientNumber || data.client_number !== clientNumber) return;
           if (paymentCashDue) paymentCashDue.textContent = `${data.cash_amount.toFixed(2)} €`;
           paymentChipInfo.textContent =
             `Чип карта №${data.client_number}${data.client_name ? " — " + data.client_name : ""} ` +
@@ -1144,48 +1171,99 @@
       }, 150);
     }
 
-    paymentChipReadBtn.addEventListener("click", async () => {
-      paymentChipReadBtn.disabled = true;
-      try {
-        const res = await fetch("/api/chipcard/read");
-        const data = await res.json();
-        if (!data.ok) {
-          clearChipSelection();
-          paymentChipInfo.textContent = data.error || "Грешка при четене.";
-          paymentChipInfo.hidden = false;
-          return;
-        }
-        const card = data.card;
-        if (card.client_number === null) {
-          clearChipSelection();
-          paymentChipInfo.textContent = "Картата не е издадена. Издайте я от страница Карти.";
-          paymentChipInfo.hidden = false;
-          return;
-        }
-        if (card.balance === null) {
-          clearChipSelection();
-          paymentChipInfo.textContent = "Балансът на картата не може да бъде прочетен.";
-          paymentChipInfo.hidden = false;
-          return;
-        }
-        clearVirtualCardForChip();
-        chipClientNumber = card.client_number;
-        chipBalance = card.balance;
-        const name = (data.known && data.known.name) || card.client_name || "";
-        paymentChipInfo.textContent =
-          `Чип карта №${card.client_number}${name ? " — " + name : ""} — баланс ${card.balance.toFixed(2)} €`;
-        paymentChipInfo.hidden = false;
-        paymentChipAmountField.hidden = false;
-        chipAtMax = true;
-        updateChipAmountBounds();
-        fetchChipQuote();
-      } catch (err) {
+    function useChipCard(data) {
+      const card = data.card;
+      if (card.client_number === null || card.balance === null) {
         clearChipSelection();
-        paymentChipInfo.textContent = "Мрежова грешка при четене на картата.";
-        paymentChipInfo.hidden = false;
-      } finally {
-        paymentChipReadBtn.disabled = false;
+        paymentChipInfo.textContent = card.client_number === null
+          ? "Картата не е издадена. Издайте я от страница Карти."
+          : "Балансът на картата не може да бъде прочетен.";
+        return;
       }
+      clearVirtualCardForChip();
+      chipClientNumber = card.client_number;
+      chipBalance = card.balance;
+      const name = (data.known && data.known.name) || card.client_name || "";
+      paymentChipInfo.textContent =
+        `Чип карта №${card.client_number}${name ? " — " + name : ""} — баланс ${card.balance.toFixed(2)} €`;
+      paymentChipAmountField.hidden = false;
+      chipAtMax = true;
+      updateChipAmountBounds();
+    }
+
+    const CHIP_POLL_MS = 1000;
+    const CHIP_POLL_NO_READER_MS = 5000;
+    const CHIP_READ_TRIES = 3; // a card still sliding in can fail the first read
+    let chipToken = null; // the reader state already dealt with (null: none yet)
+    let chipReadFailures = 0;
+
+    // One look at the reader. Returns the delay until the next one.
+    async function pollChipReader() {
+      // Leave things alone while the form isn't in use, or while the operator
+      // is confirming amounts that must not change under the dialog.
+      if (document.hidden || chipForm.offsetParent === null || (confirmDialog && confirmDialog.open)) {
+        return CHIP_POLL_MS;
+      }
+      const barcodeCardId = () => (paymentCardIdInput ? paymentCardIdInput.value : "");
+      const res = await fetch("/api/chipcard/status");
+      if (!res.ok) return CHIP_POLL_NO_READER_MS;
+      const status = await res.json();
+      const hasReader = status.state !== "no_reader";
+      paymentChipSection.hidden = !hasReader;
+      if (status.state !== "present") {
+        if (chipClientNumber !== null) clearChipSelection();
+        paymentChipInfo.textContent = CHIP_HINT;
+        chipToken = status.token;
+        chipReadFailures = 0;
+        return hasReader ? CHIP_POLL_MS : CHIP_POLL_NO_READER_MS;
+      }
+      if (status.token === chipToken) return CHIP_POLL_MS;
+
+      const cardIdBefore = barcodeCardId();
+      if (chipToken === null && cardIdBefore) {
+        // It was already in the reader when the operator chose a barcode card.
+        chipToken = status.token;
+        return CHIP_POLL_MS;
+      }
+      if (chipClientNumber !== null) clearChipSelection(); // swapped for another card
+      const data = await (await fetch("/api/chipcard/read")).json();
+      if (barcodeCardId() && barcodeCardId() !== cardIdBefore) {
+        chipToken = status.token; // a barcode card was scanned meanwhile - it wins
+        return CHIP_POLL_MS;
+      }
+      if (!data.ok) {
+        chipReadFailures += 1;
+        if (chipReadFailures >= CHIP_READ_TRIES) {
+          chipToken = status.token;
+          chipReadFailures = 0;
+          paymentChipInfo.textContent = `${data.error || "Грешка при четене."} Извадете картата и я поставете отново.`;
+        }
+        return CHIP_POLL_MS;
+      }
+      chipToken = status.token;
+      chipReadFailures = 0;
+      useChipCard(data);
+      return CHIP_POLL_MS;
+    }
+
+    (async function chipPollLoop() {
+      let delay = CHIP_POLL_NO_READER_MS;
+      try {
+        delay = await pollChipReader();
+      } catch (err) {
+        // transient network hiccup - try again later
+      }
+      setTimeout(chipPollLoop, delay);
+    })();
+
+    // Same rule as for barcode cards: if the whole balance isn't enough, the
+    // operator has to agree to collect the rest in cash first.
+    chipForm.addEventListener("submit", (evt) => {
+      if (chipClientNumber === null || !chipAtMax || !askConfirm) return;
+      const cash = chipCashDue();
+      if (!cash) return;
+      evt.preventDefault();
+      askLowBalance(parseFloat(paymentChipAmountInput.value || "0"), cash, chipForm);
     });
 
     paymentChipAmountInput.addEventListener("input", (evt) => {
@@ -1211,16 +1289,16 @@
       });
     }
 
-    // Typing in the virtual-card search (above) means staff want that
-    // instead - drop any chip selection so only one payment source applies.
-    if (paymentCardSearchInput) {
-      paymentCardSearchInput.addEventListener("input", () => {
-        if (chipClientNumber !== null) {
-          clearChipSelection();
-          paymentChipInfo.hidden = true;
-        }
-      });
+    // Typing in the virtual-card search (above) or picking a card there means
+    // staff want that instead - drop any chip selection so only one payment
+    // source applies.
+    function dropChipForBarcode() {
+      if (chipClientNumber === null) return;
+      clearChipSelection();
+      paymentChipInfo.textContent = "Плащате с баркод карта. За плащане с чип картата я поставете отново.";
     }
+    if (paymentCardSearchInput) paymentCardSearchInput.addEventListener("input", dropChipForBarcode);
+    if (paymentCardIdInput) paymentCardIdInput.addEventListener("change", dropChipForBarcode);
   }
 
   // Collapsible "add product"/"add service" panel on the Cosmetics and

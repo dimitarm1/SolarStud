@@ -447,6 +447,12 @@ def studio_import_legacy():
     return redirect(url_for("login", message=message))
 
 
+@app.route("/api/chipcard/status")
+def chipcard_status():
+    state, token = chipcard.reader_status(models.get_chip_reader_name() or None)
+    return jsonify({"state": state, "token": token})
+
+
 @app.route("/api/chipcard/read")
 def chipcard_read():
     reader_name = models.get_chip_reader_name() or None

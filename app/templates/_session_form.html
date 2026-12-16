@@ -96,21 +96,12 @@
     </div>
   </div>
 
-  <div class="field" style="margin-top:20px;">
+  {#- Shown by main.js only while a chip card reader is connected. -#}
+  <div id="payment-chip-section" style="margin-top:20px;" hidden
+       data-bed-id="{{ bed.id }}" data-price-per-min="{{ bed.price_per_min }}">
     <span class="field__label">Плащане с чип карта</span>
-    <button
-      class="action-btn"
-      type="button"
-      id="payment-chip-read-btn"
-      style="width:auto;"
-      data-bed-id="{{ bed.id }}"
-      data-price-per-min="{{ bed.price_per_min }}"
-    >
-      {{ icon('scan', 'action-icon') }}
-      <span>Прочети чип карта</span>
-    </button>
+    <p class="payment-section__card-balance" id="payment-chip-info" role="status"></p>
   </div>
-  <p class="payment-section__card-balance" id="payment-chip-info" hidden></p>
   <div class="slider-field" id="payment-chip-amount-field" hidden>
     <div class="slider-field__header">
       <span class="slider-field__label">Сума от чип картата</span>

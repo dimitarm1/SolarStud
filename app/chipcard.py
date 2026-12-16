@@ -12,6 +12,7 @@ and written back on every transaction, exactly how the old program
 worked, so a single physical card stays usable in either program.
 """
 
+import threading
 import time
 
 # pyscard needs its native PCSC bindings built against the local system
@@ -31,12 +32,17 @@ try:
         SCARD_SCOPE_USER,
         SCARD_SHARE_DIRECT,
         SCARD_SHARE_SHARED,
+        SCARD_STATE_EMPTY,
+        SCARD_STATE_UNAVAILABLE,
+        SCARD_STATE_UNAWARE,
+        SCARD_STATE_UNKNOWN,
         SCARD_UNPOWER_CARD,
         SCardConnect,
         SCardControl,
         SCardDisconnect,
         SCardEstablishContext,
         SCardGetErrorMessage,
+        SCardGetStatusChange,
         SCardListReaders,
         SCardReleaseContext,
         SCardTransmit,
@@ -133,9 +139,47 @@ def list_readers():
         return []
 
 
+def reader_status(reader_name=None):
+    """Cheap presence check, polled by the session form: asks the PC/SC
+    service only, never connects to or powers the card. Returns
+    (state, token) with state "no_reader", "empty" or "present". The token
+    changes whenever a card is inserted or removed (it includes PC/SC's own
+    event count), so even a quick swap between two polls is noticed."""
+    if _IMPORT_ERROR is not None:
+        return "no_reader", ""
+    try:
+        hresult, hcontext = SCardEstablishContext(SCARD_SCOPE_USER)
+        if hresult != SCARD_S_SUCCESS:
+            return "no_reader", ""
+        try:
+            hresult, names = SCardListReaders(hcontext, [])
+            if hresult != SCARD_S_SUCCESS or not names:
+                return "no_reader", ""
+            name = reader_name or names[0]
+            if name not in names:
+                return "no_reader", ""
+            hresult, states = SCardGetStatusChange(hcontext, 0, [(name, SCARD_STATE_UNAWARE)])
+            if hresult != SCARD_S_SUCCESS or not states:
+                return "no_reader", ""
+            event_state = states[0][1]
+            if event_state & (SCARD_STATE_UNKNOWN | SCARD_STATE_UNAVAILABLE):
+                return "no_reader", ""
+            state = "empty" if event_state & SCARD_STATE_EMPTY else "present"
+            return state, f"{name}:{state}:{(event_state >> 16) & 0xFFFF}"
+        finally:
+            SCardReleaseContext(hcontext)
+    except Exception:
+        return "no_reader", ""
+
+
 def _check(hresult, action):
     if hresult != SCARD_S_SUCCESS:
         raise ChipCardError(f"Грешка при {action}: {SCardGetErrorMessage(hresult)}")
+
+
+# One card operation at a time: each session powers the card down when it
+# ends, which must never happen in the middle of another request's write.
+_READER_LOCK = threading.Lock()
 
 
 class _Session:
@@ -151,6 +195,14 @@ class _Session:
         self.protocol = None
 
     def __enter__(self):
+        _READER_LOCK.acquire()
+        try:
+            return self._open()
+        except BaseException:
+            self.__exit__(None, None, None)  # not called by "with" if entering fails
+            raise
+
+    def _open(self):
         if _IMPORT_ERROR is not None:
             raise ChipCardError(
                 "Библиотеката за чип карти (pyscard) не е инсталирана - "
@@ -213,10 +265,13 @@ class _Session:
         return self
 
     def __exit__(self, exc_type, exc, tb):
-        if self.hcard is not None:
-            SCardDisconnect(self.hcard, SCARD_UNPOWER_CARD)
-        if self.hcontext is not None:
-            SCardReleaseContext(self.hcontext)
+        try:
+            if self.hcard is not None:
+                SCardDisconnect(self.hcard, SCARD_UNPOWER_CARD)
+            if self.hcontext is not None:
+                SCardReleaseContext(self.hcontext)
+        finally:
+            _READER_LOCK.release()
         return False
 
     def _pci(self):
