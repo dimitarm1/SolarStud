@@ -21,6 +21,8 @@ MAX_CONTROLLER_ADDRESS = 21
 MIN_SESSION_MINUTES = 1
 MAX_SESSION_MINUTES = 35
 DEFAULT_SESSION_MINUTES = 5
+TEST_SESSION_MINUTES = 1
+TEST_PREP_MINUTES = 1
 
 MIN_PREP_MINUTES = 0
 MAX_PREP_MINUTES = 20
@@ -110,6 +112,16 @@ def _started_at_for(stage, remaining_min, prep_min, total_min, cool_min, now):
     return now - timedelta(minutes=elapsed)
 
 
+def _is_test_leftover(conn, bed_id, now):
+    """Whether a bed found running is just a test run that the controller's
+    clock has at a slightly different point than ours."""
+    last = conn.execute("SELECT * FROM sessions WHERE bed_id = ? ORDER BY id DESC LIMIT 1", (bed_id,)).fetchone()
+    if last is None or not last["is_test"]:
+        return False
+    length = last["prep_min"] + last["total_min"] + last["cool_min"]
+    return now - datetime.fromisoformat(last["started_at"]) < timedelta(minutes=length + 1)
+
+
 def _reconcile_with_hardware(conn, bed_row, live):
     """Bring a real bed's DB session state back in sync with what the
     controller just reported, if they've drifted apart. A no-op when the
@@ -153,9 +165,10 @@ def _reconcile_with_hardware(conn, bed_row, live):
             total_min = remaining if live_stage == "active" else DEFAULT_SESSION_MINUTES
             started_at = _started_at_for(live_stage, remaining, prep_min, total_min, cool_min, now)
             conn.execute(
-                "INSERT INTO sessions (bed_id, started_at, total_min, prep_min, cool_min, status) "
-                "VALUES (?, ?, ?, ?, ?, 'running')",
-                (bed_row["id"], started_at.isoformat(timespec="seconds"), total_min, prep_min, cool_min),
+                "INSERT INTO sessions (bed_id, started_at, total_min, prep_min, cool_min, status, is_test) "
+                "VALUES (?, ?, ?, ?, ?, 'running', ?)",
+                (bed_row["id"], started_at.isoformat(timespec="seconds"), total_min, prep_min, cool_min,
+                 int(_is_test_leftover(conn, bed_row["id"], now))),
             )
 
 
@@ -284,6 +297,7 @@ def _serialize(conn, bed_row, session_row):
         bed["cool_min_session"] = session_row["cool_min"]
         bed["cash_amount_session"] = session_row["cash_amount"]
         bed["card_amount_session"] = session_row["card_amount"]
+        bed["is_test"] = bool(session_row["is_test"])
         bed["main_known"] = _session_main_known(conn, session_row["id"])
     else:
         bed["status"] = "idle"
@@ -644,6 +658,35 @@ def _require_serial_port():
 def start_session(bed_id, total_min=DEFAULT_SESSION_MINUTES):
     """Start a session with no payment attached (e.g. a free/demo run)."""
     return start_session_with_payment(bed_id, total_min=total_min)
+
+
+def start_test_session(bed_id):
+    """Run the bed for one minute, after a minute of preparation and followed
+    by its usual cooling, to check that it works. Free, not in the protocol (no sales_log row) and
+    left out of the statistics (sessions.is_test). Raises sales.PaymentError
+    if the bed is already in use."""
+    conn = db.get_connection()
+    try:
+        _reap_finished_sessions(conn, bed_id)
+        bed = conn.execute("SELECT controller_address, cool_min FROM beds WHERE id = ?", (bed_id,)).fetchone()
+        if bed is None:
+            raise ValueError(f"Unknown bed id {bed_id}")
+        if _current_session(conn, bed_id) is not None:
+            raise sales.PaymentError("Солариумът вече работи - тестов пуск е възможен само когато е свободен.")
+        if not is_demo_address(bed["controller_address"]):
+            controller_link.set_time(
+                _require_serial_port(), bed["controller_address"],
+                TEST_PREP_MINUTES, TEST_SESSION_MINUTES, bed["cool_min"],
+            )
+        with db.transaction(conn):
+            conn.execute(
+                "INSERT INTO sessions (bed_id, started_at, total_min, prep_min, cool_min, status, is_test) "
+                "VALUES (?, ?, ?, ?, ?, 'running', 1)",
+                (bed_id, datetime.now().isoformat(timespec="seconds"),
+                 TEST_SESSION_MINUTES, TEST_PREP_MINUTES, bed["cool_min"]),
+            )
+    finally:
+        conn.close()
 
 
 def _charge_chip_or_undo(bed, undo_times, charge_args, studio_args, expected):

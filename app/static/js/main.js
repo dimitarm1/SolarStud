@@ -381,6 +381,7 @@
         card.dataset.prepMin = bed.prep_min_session;
         card.dataset.activeMin = bed.active_min_session;
         card.dataset.coolMin = bed.cool_min_session;
+        card.dataset.mainKnown = bed.main_known ? "1" : "0";
         if (footer) footer.hidden = false;
         startCardTicker(card, {
           onFinish: () => {
@@ -435,6 +436,78 @@
     }
 
     setInterval(pollStatus, STATUS_POLL_MS);
+  }
+
+  // Right-click menu of a bed card on the main screen. What's offered depends
+  // on the card's phase class, which the ticker and the poll above keep
+  // current. Everything runs right away, except adding minutes: that needs a
+  // payment, so it opens the session card.
+  const bedMenu = document.getElementById("bed-menu");
+  if (bedGrid && bedMenu) {
+    const menuItems = Array.from(bedMenu.querySelectorAll("[data-action]"));
+    const enabledItems = () => menuItems.filter((item) => !item.disabled);
+    let menuCard = null;
+
+    const phaseOf = (card) => STAGE_ORDER.find((s) => card.classList.contains(`phase-${s}`)) || null;
+
+    function closeBedMenu() {
+      if (bedMenu.hidden) return;
+      const hadFocus = bedMenu.contains(document.activeElement);
+      bedMenu.hidden = true;
+      if (hadFocus && menuCard) menuCard.focus();
+    }
+
+    bedGrid.addEventListener("contextmenu", (evt) => {
+      const card = evt.target.closest(".bed-card");
+      if (!card) return;
+      evt.preventDefault();
+      menuCard = card;
+      const phase = phaseOf(card);
+      const enabled = {
+        test: !phase,
+        start: phase === "prep",
+        stop: Boolean(phase),
+        extend: phase === "prep" && card.dataset.mainKnown === "1",
+      };
+      menuItems.forEach((item) => (item.disabled = !enabled[item.dataset.action]));
+      document.getElementById("bed-menu-title").textContent = card.querySelector("h3").textContent;
+      bedMenu.hidden = false;
+      // The menu key (no mouse position) opens it on the card itself.
+      const rect = card.getBoundingClientRect();
+      const x = evt.clientX || rect.left + 20;
+      const y = evt.clientY || rect.top + 20;
+      bedMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - bedMenu.offsetWidth - 8))}px`;
+      bedMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bedMenu.offsetHeight - 8))}px`;
+      enabledItems()[0].focus();
+    });
+
+    bedMenu.addEventListener("submit", (evt) => {
+      const action = evt.submitter.dataset.action;
+      if (action === "extend") {
+        evt.preventDefault();
+        window.location.href = `${menuCard.href}#extend`;
+        return;
+      }
+      const path = action === "start" ? "skip-prep" : action;
+      bedMenu.action = `${menuCard.getAttribute("href")}/${path}`;
+      closeBedMenu();
+    });
+
+    bedMenu.addEventListener("keydown", (evt) => {
+      if (evt.key === "Escape") closeBedMenu();
+      if (evt.key !== "ArrowDown" && evt.key !== "ArrowUp") return;
+      evt.preventDefault();
+      const items = enabledItems();
+      const step = evt.key === "ArrowDown" ? 1 : -1;
+      items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+    });
+    bedMenu.addEventListener("contextmenu", (evt) => evt.preventDefault());
+    document.addEventListener("pointerdown", (evt) => {
+      if (!bedMenu.contains(evt.target)) closeBedMenu();
+    });
+    window.addEventListener("blur", closeBedMenu);
+    window.addEventListener("resize", closeBedMenu);
+    document.addEventListener("scroll", closeBedMenu, true);
   }
 
   // Controller address: a plain number input is the field that actually
@@ -729,6 +802,8 @@
         drumViewports.get("session-length")?.focus();
       }
     });
+    // "Добави минути" in the main screen's right-click menu
+    if (window.location.hash === "#extend") extendToggle.click();
   }
   const extraMinEl = document.getElementById("session-extra-min");
   const extendLengthInput = document.getElementById("session-length");

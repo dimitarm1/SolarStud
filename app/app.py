@@ -118,10 +118,15 @@ def logout():
 
 @app.route("/")
 def index():
+    beds = models.list_beds()
+    # A failed action from a bed card's right-click menu, see _back_after_bed_action.
+    failed_bed_id = request.args.get("bed_id", type=int)
     return render_template(
         "index.html",
         version=VERSION,
-        beds=models.list_beds(),
+        beds=beds,
+        hw_error=request.args.get("hw_error"),
+        hw_error_bed=next((b["number"] for b in beds if b["id"] == failed_bed_id), None),
         nav_items=NAV_ITEMS,
         bottom_buttons=BOTTOM_BUTTONS,
         server_time=datetime.now().strftime("%H:%M:%S"),
@@ -173,7 +178,7 @@ def start_bed(bed_id):
         return redirect(url_for("bed_detail", bed_id=bed_id, hw_error=str(exc)))
     except (sales.PaymentError, chipcard.ChipCardError) as exc:
         return redirect(url_for("bed_detail", bed_id=bed_id, payment_error=str(exc)))
-    return redirect(url_for("bed_detail", bed_id=bed_id))
+    return redirect(url_for("index"))
 
 
 @app.route("/bed/<int:bed_id>/extend", methods=["POST"])
@@ -193,7 +198,26 @@ def extend_bed(bed_id):
         return redirect(url_for("bed_detail", bed_id=bed_id, hw_error=str(exc)))
     except (sales.PaymentError, chipcard.ChipCardError) as exc:
         return redirect(url_for("bed_detail", bed_id=bed_id, payment_error=str(exc)))
-    return redirect(url_for("bed_detail", bed_id=bed_id))
+    return redirect(url_for("index"))
+
+
+@app.route("/bed/<int:bed_id>/test", methods=["POST"])
+def test_bed(bed_id):
+    if models.get_bed(bed_id) is None:
+        abort(404)
+    try:
+        models.start_test_session(bed_id)
+    except (controller_link.ControllerLinkError, sales.PaymentError) as exc:
+        return _back_after_bed_action(bed_id, error=str(exc))
+    return _back_after_bed_action(bed_id)
+
+
+def _back_after_bed_action(bed_id, error=None):
+    """Back to wherever the action was chosen: the main screen's right-click
+    menu (its form sends from_main) or the session card."""
+    if request.form.get("from_main"):
+        return redirect(url_for("index", bed_id=bed_id if error else None, hw_error=error))
+    return redirect(url_for("bed_detail", bed_id=bed_id, hw_error=error))
 
 
 @app.route("/bed/<int:bed_id>/stop", methods=["POST"])
@@ -203,8 +227,8 @@ def stop_bed(bed_id):
     try:
         models.stop_session(bed_id)
     except controller_link.ControllerLinkError as exc:
-        return redirect(url_for("bed_detail", bed_id=bed_id, hw_error=str(exc)))
-    return redirect(url_for("bed_detail", bed_id=bed_id))
+        return _back_after_bed_action(bed_id, error=str(exc))
+    return _back_after_bed_action(bed_id)
 
 
 @app.route("/bed/<int:bed_id>/skip-prep", methods=["POST"])
@@ -214,8 +238,8 @@ def skip_prep_bed(bed_id):
     try:
         models.skip_prep(bed_id)
     except controller_link.ControllerLinkError as exc:
-        return redirect(url_for("bed_detail", bed_id=bed_id, hw_error=str(exc)))
-    return redirect(url_for("bed_detail", bed_id=bed_id))
+        return _back_after_bed_action(bed_id, error=str(exc))
+    return _back_after_bed_action(bed_id)
 
 
 @app.route("/bed/<int:bed_id>/photo")

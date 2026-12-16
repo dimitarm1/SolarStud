@@ -107,7 +107,7 @@ def _time_group(breakdown_id, date_col):
 
 def _run_sessions(conn, metric_id, breakdown_id, date_from, date_to, split_by_bed):
     value_expr = _METRIC_VALUE_EXPR[metric_id]
-    where = "WHERE date(started_at) BETWEEN ? AND ?"
+    where = "WHERE sessions.is_test = 0 AND date(started_at) BETWEEN ? AND ?"
     params = [date_from, date_to]
 
     if breakdown_id == "none":

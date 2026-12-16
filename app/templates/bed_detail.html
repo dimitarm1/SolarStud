@@ -80,7 +80,9 @@
                 aria-expanded="false" aria-controls="extend-panel">+ Добави минути</button>
         {% endif %}
         <p class="payment-section__paid-line" id="main-time-line" {{ 'hidden' if bed.stage != 'prep' }}>
-          {% if bed.main_known %}
+          {% if bed.is_test %}
+          Тестов пуск: <strong>{{ bed.active_min_session }} мин</strong>
+          {% elif bed.main_known %}
           Време за сесия: <strong>{{ bed.active_min_session }} мин</strong>
           {% else %}
           Време за сесия: неизвестно — пусната е от контролера
