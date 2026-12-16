@@ -47,6 +47,8 @@ NAV_ITEMS = [
     {"id": "studio", "label": "Студио", "icon": "home"},
 ]
 
+# Only what isn't in NAV_ITEMS already. Statistics and users are opened
+# from the Studio page.
 BOTTOM_BUTTONS = [
     # Label/icon deliberately look like a plain "about this app" button -
     # a normal click goes to app_info (build/version/studio name/db path),
@@ -54,12 +56,6 @@ BOTTOM_BUTTONS = [
     # right-clicking this same button (main.js) - see app_info's own
     # docstring for why this is just UI obscurity, not new access control.
     {"id": "protocol", "label": "Информация", "icon": "protocol"},
-    {"id": "stats", "label": "Статистика", "icon": "chart"},
-    {"id": "cosmetics", "label": "Козметика", "icon": "leaf"},
-    {"id": "services", "label": "Услуги", "icon": "sparkle"},
-    {"id": "cards", "label": "Карти", "icon": "card"},
-    {"id": "studio", "label": "Студио", "icon": "home"},
-    {"id": "users", "label": "Потребители", "icon": "user"},
 ]
 
 # Endpoints reachable with no login at all, even once users exist.

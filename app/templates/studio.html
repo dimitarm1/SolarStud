@@ -15,10 +15,22 @@
 
 {% block content %}
 <section class="view view-detail">
-  <a class="back-link" href="{{ url_for('index') }}">
-    {{ icon('back', 'back-icon') }}
-    <span>Назад</span>
-  </a>
+  <div class="detail-topbar">
+    <a class="back-link" href="{{ url_for('index') }}">
+      {{ icon('back', 'back-icon') }}
+      <span>Назад</span>
+    </a>
+    <div style="display:flex; gap:10px;">
+      <a class="settings-toggle" href="{{ url_for('stats_page') }}">
+        {{ icon('chart', 'settings-toggle-icon') }}
+        <span>Статистика</span>
+      </a>
+      <a class="settings-toggle" href="{{ url_for('users_page') }}">
+        {{ icon('user', 'settings-toggle-icon') }}
+        <span>Потребители</span>
+      </a>
+    </div>
+  </div>
 
   {% if error %}
   <div class="hw-error-banner">

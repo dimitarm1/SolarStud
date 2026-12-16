@@ -8,14 +8,14 @@
   {% set page_urls = {'studio': url_for('studio'), 'cosmetics': url_for('cosmetics_page'), 'services': url_for('services_page'),
                        'cards': url_for('cards_page'), 'tanning': url_for('index')} %}
   {% for item in nav_items %}
-    {{ nav_link(item, '', page_urls[item.id]) }}
+    {{ nav_link(item, 'studio', page_urls[item.id]) }}
   {% endfor %}
 </nav>
 {% endblock %}
 
 {% block content %}
 <section class="view view-detail">
-  <a class="back-link" href="{{ url_for('index') }}">
+  <a class="back-link" href="{{ url_for('studio') }}">
     {{ icon('back', 'back-icon') }}
     <span>Назад</span>
   </a>
