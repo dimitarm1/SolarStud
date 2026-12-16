@@ -46,13 +46,13 @@
   });
 
   // Drum picker: a scroll-snap vertical wheel, replacing the plain-text
-  // value badge on session-length/prep-min/cool-min (data-drum="true")
+  // value badge on prep-min/cool-min (data-drum="true")
   // with a spinnable one. It's a second, more precise way to set the
   // same underlying range input that dragging the slider or clicking a
   // tick mark already do - all three stay in sync purely through the
   // input's own native "input" event, so neither this nor the tick
   // handler below needs to know about price recompute, fill %, or any
-  // other listener already attached elsewhere (session-length's cash-due
+  // other listener already attached elsewhere (a cash-due
   // recompute, for one) - dispatching that event is enough for all of
   // it to just happen, same as if the slider had been dragged by hand.
   const DRUM_ROW_H = 28;
@@ -185,19 +185,163 @@
     return viewport;
   }
 
-  // Keyboard flow for starting a session: Tab reaches a bed card on the
-  // main screen and Enter opens it (both native <a> behavior, no JS
-  // needed) - landing here, on session length, is the next natural step,
-  // so its drum is focused automatically rather than making a keyboard
-  // user tab past the card-search field first to reach it. initDrumPicker
-  // runs once per input (not twice for session-length) and its return
-  // value is kept around just long enough to find that one by id.
-  const drumViewports = new Map();
-  document.querySelectorAll('.range-input[data-drum="true"]').forEach((input) => {
-    const viewport = initDrumPicker(input);
-    if (viewport) drumViewports.set(input.id, viewport);
-  });
-  drumViewports.get("session-length")?.focus();
+  document.querySelectorAll('.range-input[data-drum="true"]').forEach(initDrumPicker);
+
+  // Session length: the right half of a clock face, 0 at the top to 30 at the
+  // bottom, so every minute is where it is on a real clock. Like the drums
+  // above, it only sets the (hidden) range input and follows its "input"
+  // event. The whole face is the target: only the angle from the centre
+  // counts, so clicking or dragging further out is more precise, not a miss.
+  const DIAL_MINUTES = 30;
+
+  function initTimeDial(input, face) {
+    const min = Number(input.min);
+    const max = Number(input.max);
+    const base = Number(input.dataset.baseMin || "0"); // already paid, when adding minutes
+    const HUB = { x: 22, y: 172 };
+    const RADIUS = 160;
+    const at = (minute, radius) => {
+      const angle = (minute / DIAL_MINUTES) * Math.PI;
+      return { x: HUB.x + radius * Math.sin(angle), y: HUB.y - radius * Math.cos(angle) };
+    };
+    const sector = (from, to) => {
+      const a = at(from, RADIUS);
+      const b = at(to, RADIUS);
+      return `M${HUB.x},${HUB.y} L${a.x},${a.y} A${RADIUS},${RADIUS} 0 0 1 ${b.x},${b.y} Z`;
+    };
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 190 344");
+    svg.setAttribute("aria-hidden", "true");
+    const add = (tag, className, attrs = {}) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      el.setAttribute("class", className);
+      Object.entries(attrs).forEach(([name, value]) => el.setAttribute(name, value));
+      svg.appendChild(el);
+      return el;
+    };
+    add("path", "time-dial__plate", { d: sector(0, DIAL_MINUTES) });
+    if (base) add("path", "time-dial__base", { d: sector(0, base) });
+    const fill = add("path", "time-dial__fill");
+    for (let minute = 0; minute <= DIAL_MINUTES; minute++) {
+      const major = minute % 5 === 0;
+      const outer = at(minute, RADIUS - 5);
+      const inner = at(minute, RADIUS - (major ? 20 : 13));
+      add("line", `time-dial__tick${major ? " time-dial__tick--major" : ""}`,
+        { x1: inner.x, y1: inner.y, x2: outer.x, y2: outer.y });
+      if (major) {
+        const pos = at(minute, RADIUS - 36);
+        // The first and last numbers would be cut by the straight edge.
+        const x = minute % DIAL_MINUTES === 0 ? pos.x + 6 : pos.x;
+        add("text", "time-dial__number", { x, y: pos.y }).textContent = String(minute);
+      }
+    }
+    const hand = add("line", "time-dial__hand", { x1: HUB.x, y1: HUB.y });
+    const knob = add("circle", "time-dial__knob", { r: 10 });
+    add("circle", "time-dial__hub", { cx: HUB.x, cy: HUB.y, r: 8 });
+    const hint = add("line", "time-dial__hint", { x1: HUB.x, y1: HUB.y });
+    const hintBubble = add("circle", "time-dial__hint-bubble", { r: 16 });
+    const hintText = add("text", "time-dial__hint-text");
+    face.appendChild(svg);
+
+    const clamp = (minute) => Math.max(min, Math.min(max, minute));
+
+    function render() {
+      const value = Number(input.value);
+      fill.setAttribute("d", sector(base, value));
+      const tip = at(value, RADIUS - 14);
+      const handEnd = at(value, RADIUS - 54); // short of the numbers
+      hand.setAttribute("x2", handEnd.x);
+      hand.setAttribute("y2", handEnd.y);
+      knob.setAttribute("cx", tip.x);
+      knob.setAttribute("cy", tip.y);
+      face.setAttribute("aria-valuenow", String(value));
+      face.setAttribute("aria-valuetext", `${value} мин`);
+    }
+
+    function setValue(minute) {
+      const value = clamp(minute);
+      if (value === Number(input.value)) return;
+      input.value = String(value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    function minuteAt(evt) {
+      const box = svg.getBoundingClientRect();
+      const scale = 190 / box.width;
+      const dx = (evt.clientX - box.left) * scale - HUB.x;
+      const dy = (evt.clientY - box.top) * scale - HUB.y;
+      // Left of the straight edge means the nearer end.
+      const angle = dx <= 0 ? (dy < 0 ? 0 : Math.PI) : Math.atan2(dx, -dy);
+      return clamp(Math.round((angle / Math.PI) * DIAL_MINUTES));
+    }
+
+    function showHint(minute) {
+      svg.classList.toggle("time-dial--hint", minute !== null);
+      if (minute === null) return;
+      const tip = at(minute, RADIUS - 5);
+      const pos = at(minute, 84);
+      hint.setAttribute("x2", tip.x);
+      hint.setAttribute("y2", tip.y);
+      hintBubble.setAttribute("cx", pos.x);
+      hintBubble.setAttribute("cy", pos.y);
+      hintText.setAttribute("x", pos.x);
+      hintText.setAttribute("y", pos.y);
+      hintText.textContent = String(minute);
+    }
+
+    let dragging = false;
+    svg.addEventListener("pointerdown", (evt) => {
+      if (evt.button !== 0) return;
+      evt.preventDefault(); // no text selection while dragging
+      face.focus();
+      dragging = true;
+      svg.setPointerCapture(evt.pointerId);
+      setValue(minuteAt(evt));
+      showHint(minuteAt(evt));
+    });
+    svg.addEventListener("pointermove", (evt) => {
+      const minute = minuteAt(evt);
+      if (dragging) setValue(minute);
+      showHint(minute);
+    });
+    const endDrag = (evt) => {
+      dragging = false;
+      if (evt.pointerType !== "mouse") showHint(null);
+    };
+    svg.addEventListener("pointerup", endDrag);
+    svg.addEventListener("pointercancel", endDrag);
+    svg.addEventListener("pointerleave", () => { if (!dragging) showHint(null); });
+
+    face.addEventListener("keydown", (evt) => {
+      // Enter submits, as on the drums.
+      if (evt.key === "Enter") {
+        evt.preventDefault();
+        face.closest("form")?.requestSubmit();
+        return;
+      }
+      // Down and right move the hand clockwise, the way it looks on the face.
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1, PageDown: 5, PageUp: -5 }[evt.key];
+      if (!step) return;
+      evt.preventDefault();
+      setValue(Number(input.value) + step);
+    });
+    face.parentElement.querySelectorAll("[data-step]").forEach((btn) => {
+      btn.addEventListener("click", () => setValue(Number(input.value) + Number(btn.dataset.step)));
+    });
+
+    input.addEventListener("input", render);
+    render();
+  }
+
+  // Keyboard flow for starting a session: Tab reaches a bed card on the main
+  // screen and Enter opens it - landing here, on session length, is the next
+  // natural step, so its dial has the focus when the page opens.
+  const sessionDial = document.getElementById("session-length-dial");
+  if (sessionDial) {
+    initTimeDial(document.getElementById("session-length"), sessionDial);
+    sessionDial.focus({ preventScroll: true });
+  }
 
   // Clicking a tick-mark number jumps the slider straight there - same
   // "set .value, dispatch a real input event" approach as the drum
@@ -900,8 +1044,8 @@
       extendPanel.hidden = !willOpen;
       extendToggle.setAttribute("aria-expanded", String(willOpen));
       if (willOpen) {
-        drumResyncFns.forEach((fn) => fn()); // the drum was laid out while hidden
-        drumViewports.get("session-length")?.focus();
+        sessionDial?.focus({ preventScroll: true });
+        extendPanel.scrollIntoView({ block: "end" }); // all of it, down to the button
       }
     });
     // "Добави минути" in the main screen's right-click menu
@@ -1123,7 +1267,7 @@
     });
 
     // Quick start: scanning a card while the focus is anywhere but a text
-    // field (the session-length drum has it when the page opens).
+    // field (the session-length dial has it when the page opens).
     async function payWithScannedCard(number) {
       if (paymentCardSearchInput.dataset.enabled === "0") {
         showScanError("Студиото работи само с чип карти. Нищо не е стартирано.");

@@ -309,6 +309,144 @@ body {
   outline-offset: 2px;
 }
 
+/* Bed name on the session card, in the free corner of its panel */
+.detail-info .status-panel { position: relative; }
+
+.bed-title {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  max-width: 48%;
+  text-align: right;
+}
+
+.bed-title__row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.bed-title__name,
+.bed-title__model {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bed-title__row .mode-badge { flex-shrink: 0; }
+.bed-title__name { font-size: 24px; font-weight: 700; }
+.bed-title__model { margin-top: 2px; font-size: 14px; color: var(--text-dim); }
+
+/* Session length: half a clock face (main.js: initTimeDial) */
+.time-dial {
+  display: flex;
+  align-items: flex-start;
+  gap: 28px;
+  margin-top: 10px;
+}
+
+/* The dial sits beside everything else, so that the payment and the start
+   button are on screen without scrolling at the default window size. */
+.detail-info .status-panel .slider-field:has(> .time-dial) { margin-bottom: 0; }
+
+.time-dial__face {
+  flex: 0 0 clamp(170px, 36%, 225px);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.time-dial__face:focus-visible { box-shadow: 0 0 0 2px var(--gold-soft); }
+
+.time-dial__face svg {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.time-dial__plate { fill: #0d1c28; stroke: var(--border); stroke-width: 2; }
+.time-dial__base { fill: rgba(159, 176, 189, 0.22); }
+.time-dial__fill { fill: rgba(232, 179, 78, 0.26); }
+.time-dial__tick { stroke: var(--text-dim); stroke-width: 1.5; }
+.time-dial__tick--major { stroke: var(--text); stroke-width: 3; }
+
+.time-dial__number {
+  fill: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.time-dial__hand { stroke: var(--gold); stroke-width: 5; stroke-linecap: round; }
+.time-dial__knob { fill: var(--gold); stroke: #0d1c28; stroke-width: 2; }
+.time-dial__hub { fill: var(--gold); }
+
+.time-dial__hint,
+.time-dial__hint-bubble,
+.time-dial__hint-text { display: none; pointer-events: none; }
+.time-dial--hint .time-dial__hint,
+.time-dial--hint .time-dial__hint-bubble,
+.time-dial--hint .time-dial__hint-text { display: inline; }
+.time-dial__hint { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.time-dial__hint-bubble { fill: var(--text); }
+.time-dial__hint-text {
+  fill: #0d1c28;
+  font-size: 16px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.time-dial__side { flex: 1; min-width: 0; }
+
+.time-dial__value {
+  flex: 1;
+  font-size: 38px;
+  font-weight: 700;
+  color: var(--gold);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-dial__readout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.time-dial__step {
+  width: 54px;
+  height: 54px;
+  border: 1px solid var(--gold-soft);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.time-dial__hint-line {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.time-dial__hint-line + .time-dial__hint-line { margin-top: 2px; }
+
+.time-dial .payment-section { margin: 16px 0 14px; }
+.time-dial .payment-section .field { margin-bottom: 12px; }
+.time-dial .payment-section .slider-field { margin-bottom: 4px; }
+.time-dial .payment-section .slider-field__header { margin-bottom: 8px; }
+.time-dial .payment-section .payment-section__card-balance { margin: 6px 0 10px; }
+
+.time-dial__step:hover { color: var(--gold); border-color: var(--gold); }
+
 /* Card page: balance, recharge and what's left in minutes per bed */
 .card-summary__top {
   display: flex;
@@ -730,8 +868,8 @@ body {
 
 .detail-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 24px;
   /* stretch (grid's own default - restored here since it was overridden
      to center below), not center: the right column's content sets the
      row's height, which is often well over 320px (card search results,
@@ -1388,6 +1526,10 @@ body {
   margin-top: -4px;
   font-size: 14px;
   color: var(--text-dim);
+}
+
+@media (max-width: 1150px) {
+  .detail-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
 }
 
 @media (max-width: 720px) {

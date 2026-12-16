@@ -50,19 +50,24 @@
     {{ bed_illustration(bed, 'detail-illustration') }}
 
     <div class="detail-info">
-      <div class="detail-title-row">
-        <h2 class="detail-title">{{ bed.number }}</h2>
-        {% if bed.is_demo %}
-        <span class="mode-badge mode-badge--demo">Демо</span>
-        {% else %}
-        <span class="mode-badge mode-badge--real" id="bed-link-badge">
-          <span class="link-dot link-dot--inline link-dot--{{ bed.link_status }}" id="bed-link-dot"
-                title="{{ {'online': 'Връзка с контролера: активна', 'offline': 'Няма връзка с контролера', 'unknown': 'Връзката с контролера още не е проверена'}[bed.link_status] }}"></span>
-          Адрес {{ bed.controller_address }}
-        </span>
-        {% endif %}
+      {#- Shown in the corner of the panel below, whichever one it is. -#}
+      {% set bed_title %}
+      <div class="bed-title">
+        <div class="bed-title__row">
+          {% if bed.is_demo %}
+          <span class="mode-badge mode-badge--demo">Демо</span>
+          {% else %}
+          <span class="mode-badge mode-badge--real" id="bed-link-badge">
+            <span class="link-dot link-dot--inline link-dot--{{ bed.link_status }}" id="bed-link-dot"
+                  title="{{ {'online': 'Връзка с контролера: активна', 'offline': 'Няма връзка с контролера', 'unknown': 'Връзката с контролера още не е проверена'}[bed.link_status] }}"></span>
+            Адрес {{ bed.controller_address }}
+          </span>
+          {% endif %}
+          <h2 class="bed-title__name" title="{{ bed.number }}">{{ bed.number }}</h2>
+        </div>
+        <p class="bed-title__model" title="{{ bed.model }}">{{ bed.model }}</p>
       </div>
-      <p class="detail-model">{{ bed.model }}</p>
+      {% endset %}
 
       {% if bed.status == 'running' %}
       {% set stage_labels = {'prep': 'Подготовка', 'active': 'В сесия', 'cooling': 'Охлаждане'} %}
@@ -73,6 +78,7 @@
            data-prep-min="{{ bed.prep_min_session }}"
            data-active-min="{{ bed.active_min_session }}"
            data-cool-min="{{ bed.cool_min_session }}">
+        {{ bed_title }}
         {% set can_extend = bed.stage in ('prep', 'active') and bed.main_known and bed.active_min_session < session_max %}
         <span class="status-badge status-badge--{{ bed.stage }}">{{ stage_labels[bed.stage] }}</span>
         {% if can_extend %}
@@ -135,6 +141,7 @@
       {% endif %}
       {% else %}
       <div class="status-panel">
+        {{ bed_title }}
         <span class="status-badge status-badge--idle">Свободно</span>
         <form class="action-form" method="post" action="{{ url_for('start_bed', bed_id=bed.id) }}">
           {% with sf_min=session_min, sf_max=session_max, sf_default=session_default, sf_base=0,
