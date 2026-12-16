@@ -289,9 +289,9 @@
       if (stopHint) {
         stopHint.hidden = !(stage === "active" && durations.cooling > 0);
       }
-      // Minutes can only be added while preparing - once tanning starts
-      // (on its own, or via "Старт сега"), take the controls away.
-      if (stage !== "prep" && !el.classList.contains("bed-card")) {
+      // Minutes can be added until the tanning ends - take the controls away
+      // once the bed is cooling.
+      if (stage === "cooling" && !el.classList.contains("bed-card")) {
         ["extend-toggle", "extend-panel", "main-time-line"].forEach((id) => {
           const node = document.getElementById(id);
           if (node) node.hidden = true;
@@ -467,7 +467,7 @@
         test: !phase,
         start: phase === "prep",
         stop: Boolean(phase),
-        extend: phase === "prep" && card.dataset.mainKnown === "1",
+        extend: (phase === "prep" || phase === "active") && card.dataset.mainKnown === "1",
       };
       menuItems.forEach((item) => (item.disabled = !enabled[item.dataset.action]));
       document.getElementById("bed-menu-title").textContent = card.querySelector("h3").textContent;
@@ -740,8 +740,8 @@
   // card is charged at its recharge options' own per-bed rates, which the
   // bed's flat price here can't predict.
   // Minutes the payment covers: the whole session when starting, but only
-  // the minutes above what's already paid when adding to a session in
-  // preparation (data-base-min, see _session_form.html).
+  // the minutes above what's already paid when adding to a running one
+  // (data-base-min, see _session_form.html).
   function billableMin(input) {
     if (!input) return 0;
     const base = parseFloat(input.dataset.baseMin || "0");

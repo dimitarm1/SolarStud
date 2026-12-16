@@ -263,3 +263,38 @@ def set_time(port, address, pre_min, main_min, cool_min, timeout=DEFAULT_REPLY_T
             set_time_on(ser, address, pre_min, main_min, cool_min, retries=retries)
         finally:
             ser.close()
+
+
+ADD_MAIN_TIME_RETRIES = 3  # each one already retries the handshake itself, see set_time_on
+
+
+def add_main_time(port, address, added_min, cool_min, timeout=DEFAULT_REPLY_TIMEOUT):
+    """Add minutes to a bed that is already tanning. The controller has no
+    command for that, so what's left is read from it and sent back
+    increased, with no preparation time.
+
+    Set-Time's own check (is the bed busy?) can't tell whether a bed that was
+    running anyway took the new time, so the remaining time must also have
+    gone up. Returns (previous, new) remaining minutes; raises SetTimeError
+    if the bed isn't tanning or didn't take the new time."""
+    with _lock:
+        ser = _open_port(port, timeout)
+        try:
+            before = None
+            for _attempt in range(VERIFY_STATUS_RETRIES):
+                before = query_status_on(ser, address)
+                if before is not None:
+                    break
+            if before is None:
+                raise SetTimeError(f"Солариумът на адрес {address} не отговаря. Минутите не са добавени.")
+            if before["status"] != "working":
+                raise SetTimeError("Солариумът вече не е в сесия. Минутите не са добавени.")
+            previous = before["remaining_min"]
+            for _attempt in range(ADD_MAIN_TIME_RETRIES):
+                set_time_on(ser, address, 0, previous + added_min, cool_min)
+                after = query_status_on(ser, address)
+                if after is not None and after["status"] == "working" and after["remaining_min"] > previous:
+                    return previous, previous + added_min
+            raise SetTimeError(f"Солариумът на адрес {address} не прие новото време. Минутите не са добавени.")
+        finally:
+            ser.close()

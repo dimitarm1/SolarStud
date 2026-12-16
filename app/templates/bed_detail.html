@@ -73,13 +73,13 @@
            data-prep-min="{{ bed.prep_min_session }}"
            data-active-min="{{ bed.active_min_session }}"
            data-cool-min="{{ bed.cool_min_session }}">
-        {% set can_extend = bed.stage == 'prep' and bed.main_known and bed.active_min_session < session_max %}
+        {% set can_extend = bed.stage in ('prep', 'active') and bed.main_known and bed.active_min_session < session_max %}
         <span class="status-badge status-badge--{{ bed.stage }}">{{ stage_labels[bed.stage] }}</span>
         {% if can_extend %}
         <button class="status-badge status-badge--add" type="button" id="extend-toggle"
                 aria-expanded="false" aria-controls="extend-panel">+ Добави минути</button>
         {% endif %}
-        <p class="payment-section__paid-line" id="main-time-line" {{ 'hidden' if bed.stage != 'prep' }}>
+        <p class="payment-section__paid-line" id="main-time-line" {{ 'hidden' if bed.stage == 'cooling' }}>
           {% if bed.is_test %}
           Тестов пуск: <strong>{{ bed.active_min_session }} мин</strong>
           {% elif bed.main_known %}

@@ -965,17 +965,17 @@ def skip_prep(bed_id):
 
 def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_card_amount=0,
                                 chip_amount=0, chip_reader_name=None):
-    """Add tanning minutes to a session that's still in its preparation
-    phase, paid the same way as a new session (barcode card, chip card,
-    cash, or a mix) - new_total_min is the new main time, so only the
-    added minutes are charged. Only allowed while preparing (the customer
-    hasn't started tanning yet) and only when the current main time is
+    """Add tanning minutes to a session that's preparing or already tanning,
+    paid the same way as a new session (barcode card, chip card, cash, or a
+    mix) - new_total_min is the new main time, so only the added minutes are
+    charged. Not possible once cooling, nor when the current main time isn't
     actually known (see _session_main_known).
 
-    For a real controller the new main time goes out as a fresh Set-Time
-    handshake, with the prep time set to what's left of it (rounded up, so
-    the countdown never jumps straight into tanning while the customer may
-    not be on the bed yet). Same ordering as start_session_with_payment:
+    For a real controller the new time goes out as a fresh Set-Time
+    handshake. While preparing, the prep time is set to what's left of it
+    (rounded up, so the countdown never jumps straight into tanning while
+    the customer may not be on the bed yet); while tanning, the minutes are
+    added to what the controller has left (controller_link.add_main_time). Same ordering as start_session_with_payment:
     nothing is charged unless the controller confirmed.
 
     Raises sales.PaymentError for anything the operator needs to fix.
@@ -992,8 +992,8 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
             raise ValueError(f"Unknown bed id {bed_id}")
         session = _current_session(conn, bed_id)
         stage = _stage_and_remaining(session)[0] if session is not None else None
-        if stage != "prep":
-            raise sales.PaymentError("Минути могат да се добавят само докато солариумът е в подготовка.")
+        if stage not in ("prep", "active"):
+            raise sales.PaymentError("Минути могат да се добавят само по време на подготовка или сесия.")
         if not _session_main_known(conn, session["id"]):
             raise sales.PaymentError(
                 "Сесията е пусната от контролера - времето ѝ не е известно и не може да се удължи оттук."
@@ -1016,19 +1016,29 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
 
         now = datetime.now()
         elapsed_min = (now - datetime.fromisoformat(session["started_at"])).total_seconds() / 60
-        prep_left_min = max(1, math.ceil(session["prep_min"] - elapsed_min))
-
-        if not is_demo_address(bed["controller_address"]):
-            port = _require_serial_port()
-            controller_link.set_time(
-                port, bed["controller_address"], prep_left_min, new_total_min, session["cool_min"]
-            )
+        is_demo = is_demo_address(bed["controller_address"])
+        if stage == "prep":
+            stage_left_min = max(1, math.ceil(session["prep_min"] - elapsed_min))
+            undo_times = (stage_left_min, session["total_min"], session["cool_min"])
+            if not is_demo:
+                controller_link.set_time(
+                    _require_serial_port(), bed["controller_address"],
+                    stage_left_min, new_total_min, session["cool_min"],
+                )
+        else:
+            main_left_min = max(1, math.ceil(session["prep_min"] + session["total_min"] - elapsed_min))
+            stage_left_min = main_left_min + added_min
+            if not is_demo:
+                main_left_min, stage_left_min = controller_link.add_main_time(
+                    _require_serial_port(), bed["controller_address"], added_min, session["cool_min"]
+                )
+                now = datetime.now()
+            undo_times = (0, main_left_min, session["cool_min"])
 
         chip_result = unpaid_error = None
         if use_chip:
             chip_result, unpaid_error = _charge_chip_or_undo(
-                bed, lambda: (prep_left_min, session["total_min"], session["cool_min"]),
-                charge_args, studio_args, expected,
+                bed, lambda: undo_times, charge_args, studio_args, expected,
             )
 
         with db.transaction(conn):
@@ -1039,10 +1049,10 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
                     conn, bed_id, added_min, card_id, requested_card_amount
                 )
             paid_by_card_id = card_id if (not use_chip and card_amount > 0) else None
-            # Shift started_at so the stored prep time ends exactly when the
-            # controller's (rounded-up) prep countdown now does.
+            # Shift started_at so the stored phase ends exactly when the
+            # controller's (rounded-up) countdown now does.
             new_started_at = _started_at_for(
-                "prep", prep_left_min, session["prep_min"], new_total_min, session["cool_min"], now
+                stage, stage_left_min, session["prep_min"], new_total_min, session["cool_min"], now
             )
             conn.execute(
                 "UPDATE sessions SET total_min = ?, started_at = ?, cash_amount = cash_amount + ?, "
