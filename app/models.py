@@ -646,6 +646,35 @@ def start_session(bed_id, total_min=DEFAULT_SESSION_MINUTES):
     return start_session_with_payment(bed_id, total_min=total_min)
 
 
+def _charge_chip_or_undo(bed, undo_times, charge_args, studio_args, expected):
+    """Charge the chip card for a session the bed has just confirmed. If that
+    fails (typically: the card was pulled out meanwhile), put the bed back
+    with undo_times() -> (prep, main, cool) and raise, so nobody tans unpaid.
+
+    Returns (result, unpaid_error). unpaid_error is None normally; if the bed
+    couldn't be put back either, it's the PaymentError to raise *after*
+    recording the session - result then has zero amounts, so the protocol
+    shows it as unpaid instead of not showing it at all."""
+    try:
+        return sales.charge_chip_card_for_session(*charge_args, **studio_args, expected=expected), None
+    except Exception as exc:
+        reason = str(exc).rstrip(". ")
+        try:
+            if not is_demo_address(bed["controller_address"]):
+                controller_link.set_time(_require_serial_port(), bed["controller_address"], *undo_times())
+        except controller_link.ControllerLinkError:
+            due = expected["chip_amount"] + expected["cash_amount"]
+            unpaid = {**expected, "chip_amount": 0.0, "cash_amount": 0.0, "due": due}
+            return unpaid, sales.PaymentError(
+                f"ВНИМАНИЕ: солариумът работи с НЕПЛАТЕНИ минути! Вземете {due:.2f} € в брой или го спрете. "
+                f"Чип картата не е таксувана ({reason}), а солариумът не отговори на командата за отмяна."
+            )
+        raise sales.PaymentError(
+            f"Плащането с чип карта не мина и нищо не е пуснато или добавено ({reason}). "
+            "Проверете баланса на картата и опитайте отново."
+        ) from exc
+
+
 def start_session_with_payment(bed_id, total_min=DEFAULT_SESSION_MINUTES,
                                 card_id=None, requested_card_amount=0,
                                 chip_amount=0, chip_reader_name=None):
@@ -659,10 +688,12 @@ def start_session_with_payment(bed_id, total_min=DEFAULT_SESSION_MINUTES,
     rather than showing a session as running when the physical bed
     never got the command.
 
-    Order of operations matters here: the hardware handshake runs
-    *before* a chip card is actually charged, so a dropped HC-12 link or
-    similar never ends up deducting real money for a session the bed
-    never started. A virtual card's lot deduction, by contrast, runs
+    Order of operations matters here: a chip card is checked first, so a
+    missing or invalid one never starts the bed. The hardware handshake
+    then runs *before* the card is actually charged, so a dropped HC-12
+    link or similar never ends up deducting real money for a session the
+    bed never started; if the charge then fails, the bed is stopped again
+    (see _charge_chip_or_undo). A virtual card's lot deduction, by contrast, runs
     inside the same database transaction as the session row (see
     sales.consume_card_lots_for_minutes), so it rolls back automatically
     on any failure, hardware included - a chip card's balance lives on
@@ -684,18 +715,24 @@ def start_session_with_payment(bed_id, total_min=DEFAULT_SESSION_MINUTES,
         if _current_session(conn, bed_id) is not None:
             return  # a session is already running, nothing to do
 
+        if use_chip:
+            charge_args = (bed_id, total_min, chip_amount, chip_reader_name)
+            studio_args = {
+                "this_studio_number": get_chip_studio_identity()["number"],
+                "allowed_studio_numbers": get_chip_known_studio_numbers(),
+            }
+            expected = sales.check_chip_card_for_session(*charge_args, **studio_args)
+
         if not is_demo_address(bed["controller_address"]):
             port = _require_serial_port()
             controller_link.set_time(
                 port, bed["controller_address"], bed["prep_min"], total_min, bed["cool_min"]
             )
 
-        chip_result = None
+        chip_result = unpaid_error = None
         if use_chip:
-            chip_result = sales.charge_chip_card_for_session(
-                bed_id, total_min, chip_amount, chip_reader_name,
-                this_studio_number=get_chip_studio_identity()["number"],
-                allowed_studio_numbers=get_chip_known_studio_numbers(),
+            chip_result, unpaid_error = _charge_chip_or_undo(
+                bed, lambda: (0, 0, 0), charge_args, studio_args, expected
             )
 
         with db.transaction(conn):
@@ -723,6 +760,8 @@ def start_session_with_payment(bed_id, total_min=DEFAULT_SESSION_MINUTES,
             description = f"Солариум №{bed_id}, {total_min} мин"
             if use_chip:
                 description += f", чип карта №{chip_result['client_number']}{chip_result['studio_note']}"
+            if unpaid_error is not None:
+                description += f" - НЕПЛАТЕНО, дължимо {chip_result['due']:.2f} €"
             sales.record_sale(
                 conn, "session_payment", description,
                 cash_amount=cash_amount, card_amount=card_amount,
@@ -731,6 +770,8 @@ def start_session_with_payment(bed_id, total_min=DEFAULT_SESSION_MINUTES,
                 chip_client_number=chip_result["client_number"] if use_chip else None,
                 chip_studio_number=chip_result["studio_number"] if use_chip else None,
             )
+        if unpaid_error is not None:
+            raise unpaid_error
     finally:
         conn.close()
 
@@ -892,6 +933,13 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
         # Fail on a bad barcode card (returned, unknown) before touching the bed.
         if not use_chip and card_id and requested_card_amount:
             sales.quote_session_payment(bed_id, added_min, card_id, requested_card_amount)
+        if use_chip:
+            charge_args = (bed_id, added_min, chip_amount, chip_reader_name)
+            studio_args = {
+                "this_studio_number": get_chip_studio_identity()["number"],
+                "allowed_studio_numbers": get_chip_known_studio_numbers(),
+            }
+            expected = sales.check_chip_card_for_session(*charge_args, **studio_args)
 
         now = datetime.now()
         elapsed_min = (now - datetime.fromisoformat(session["started_at"])).total_seconds() / 60
@@ -903,12 +951,11 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
                 port, bed["controller_address"], prep_left_min, new_total_min, session["cool_min"]
             )
 
-        chip_result = None
+        chip_result = unpaid_error = None
         if use_chip:
-            chip_result = sales.charge_chip_card_for_session(
-                bed_id, added_min, chip_amount, chip_reader_name,
-                this_studio_number=get_chip_studio_identity()["number"],
-                allowed_studio_numbers=get_chip_known_studio_numbers(),
+            chip_result, unpaid_error = _charge_chip_or_undo(
+                bed, lambda: (prep_left_min, session["total_min"], session["cool_min"]),
+                charge_args, studio_args, expected,
             )
 
         with db.transaction(conn):
@@ -936,6 +983,8 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
             )
             if use_chip:
                 description += f", чип карта №{chip_result['client_number']}{chip_result['studio_note']}"
+            if unpaid_error is not None:
+                description += f" - НЕПЛАТЕНО, дължимо {chip_result['due']:.2f} €"
             sales.record_sale(
                 conn, "session_payment", description,
                 cash_amount=cash_amount, card_amount=card_amount,
@@ -943,6 +992,8 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
                 chip_client_number=chip_result["client_number"] if use_chip else None,
                 chip_studio_number=chip_result["studio_number"] if use_chip else None,
             )
+        if unpaid_error is not None:
+            raise unpaid_error
         return added_min
     finally:
         conn.close()

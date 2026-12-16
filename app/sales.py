@@ -961,17 +961,11 @@ def quote_chip_session(bed_id, total_min, requested_chip_amount, reader_name=Non
     }
 
 
-def charge_chip_card_for_session(bed_id, total_min, requested_chip_amount, reader_name=None,
-                                  this_studio_number=0, *, allowed_studio_numbers):
-    """Read a chip card, work out how much of `requested_chip_amount` it
-    can actually cover (capped by its balance and the session's total
-    cost), write the reduced balance back to the card, and return the
-    breakdown for the caller to log and start the session with.
-
-    The chip write happens here, before any database write - the
-    opposite order from issuing/recharging (which add value): deducting
-    money risks giving the session away for free if the chip write
-    happened *after* a database step that then failed."""
+def _plan_chip_charge(bed_id, total_min, requested_chip_amount, reader_name,
+                      this_studio_number, allowed_studio_numbers):
+    """Read the chip card and work out how much of `requested_chip_amount`
+    it can cover (capped by its balance and the session's total cost).
+    Returns (card, breakdown); nothing is written."""
     conn = db.get_connection()
     try:
         bed = conn.execute("SELECT price_per_min FROM beds WHERE id = ?", (bed_id,)).fetchone()
@@ -991,21 +985,60 @@ def charge_chip_card_for_session(bed_id, total_min, requested_chip_amount, reade
     total_cost = round(total_min * flat_price, 2)
     requested_chip_amount = max(0.0, float(requested_chip_amount or 0))
     chip_amount = round(min(requested_chip_amount, card["balance"], total_cost), 2)
-    cash_amount = round(total_cost - chip_amount, 2)
-    new_balance = round(card["balance"] - chip_amount, 2)
-
-    if chip_amount > 0:
-        chipcard.write_card(reader_name, psc=_card_psc_bytes(card), balance=new_balance)
-
-    return {
+    return card, {
         "chip_amount": chip_amount,
-        "cash_amount": cash_amount,
+        "cash_amount": round(total_cost - chip_amount, 2),
         "client_number": card["client_number"],
         "client_name": card["client_name"],
-        "new_balance": new_balance,
+        "new_balance": round(card["balance"] - chip_amount, 2),
         "studio_number": card["studio_number"],
         "studio_note": _studio_note(card["studio_number"], this_studio_number),
     }
+
+
+def check_chip_card_for_session(bed_id, total_min, requested_chip_amount, reader_name=None,
+                                 this_studio_number=0, *, allowed_studio_numbers):
+    """What charge_chip_card_for_session would charge, without writing -
+    run before the bed is started, so a missing, unissued or foreign card
+    is refused while nothing has happened yet."""
+    return _plan_chip_charge(
+        bed_id, total_min, requested_chip_amount, reader_name,
+        this_studio_number, allowed_studio_numbers,
+    )[1]
+
+
+def charge_chip_card_for_session(bed_id, total_min, requested_chip_amount, reader_name=None,
+                                  this_studio_number=0, *, allowed_studio_numbers, expected):
+    """Write the reduced balance back to the card and return the breakdown
+    for the caller to log the session with. `expected` is what
+    check_chip_card_for_session returned: if the card was swapped or its
+    balance changed since, nothing is charged.
+
+    The chip write happens here, before any database write - the
+    opposite order from issuing/recharging (which add value): deducting
+    money risks giving the session away for free if the chip write
+    happened *after* a database step that then failed."""
+    card, plan = _plan_chip_charge(
+        bed_id, total_min, requested_chip_amount, reader_name,
+        this_studio_number, allowed_studio_numbers,
+    )
+    if plan != expected:
+        raise PaymentError("Чип картата в четеца беше сменена.")
+
+    if plan["chip_amount"] > 0:
+        try:
+            chipcard.write_card(reader_name, psc=_card_psc_bytes(card), balance=plan["new_balance"])
+        except chipcard.ChipCardError:
+            # The new balance may have reached the card even though the write
+            # was reported as failed - only the card itself can tell.
+            try:
+                after = chipcard.read_card(reader_name)
+            except chipcard.ChipCardError:
+                after = {}
+            if (after.get("client_number"), after.get("balance")) != (plan["client_number"], plan["new_balance"]):
+                raise
+
+    return plan
 
 
 # --- cosmetics / products ------------------------------------------------
