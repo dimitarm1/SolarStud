@@ -49,10 +49,27 @@ def _require_active_card(conn, card_id):
     return card
 
 
+# Entry kinds where a barcode card can be the means of payment.
+_CARD_PAYMENT_KINDS = {"session_payment", "product_sale", "service_sale"}
+
+
+def _paid_with_card_note(conn, card_id):
+    """Names the barcode card that paid, for the end of a description. Kept
+    in the text because the entry's card_id is cleared if the card is later
+    deleted. Same format as migration 0023 gave to older entries."""
+    card = conn.execute("SELECT name, card_number FROM cards WHERE id = ?", (card_id,)).fetchone()
+    if card is None:
+        return ""
+    details = ", ".join(part for part in (card["name"], card["card_number"]) if part)
+    return f", баркод карта №{card_id}" + (f" ({details})" if details else "")
+
+
 def record_sale(conn, kind, description, cash_amount=0, card_amount=0, virtual_amount=None,
                   qty=None, bed_id=None, card_id=None, product_id=None, service_id=None,
                   session_id=None, recharge_option_id=None, chip_client_number=None,
                   chip_studio_number=None):
+    if kind in _CARD_PAYMENT_KINDS and card_id is not None and round(card_amount, 2) > 0:
+        description += _paid_with_card_note(conn, card_id)
     conn.execute(
         "INSERT INTO sales_log (created_at, kind, description, cash_amount, card_amount, "
         "virtual_amount, qty, bed_id, card_id, product_id, service_id, session_id, "

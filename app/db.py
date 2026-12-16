@@ -129,7 +129,7 @@ def run_migrations():
                             conn.execute(stmt)
                     pending.clear()
 
-            for statement in _split_statements(path.read_text()):
+            for statement in _split_statements(path.read_text(encoding="utf-8")):
                 if _FK_PRAGMA_RE.match(statement):
                     flush_pending()
                     conn.execute(statement)

@@ -93,11 +93,12 @@
        width and pushes В брой/С карта off the page. Capped here instead
        of in style.css so only this printable report is affected, not
        the on-screen Protocol table - the full text is still on the
-       <td>'s title attribute for an on-screen hover. */
+       <td>'s title attribute for an on-screen hover. Longer text wraps
+       rather than being cut off, so the card that paid is always printed. */
     .protocol-table td:nth-child(3) {
       max-width: 260px;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     @media print {
       .no-print { display: none !important; }
