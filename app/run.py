@@ -6,6 +6,11 @@ the whole program, server included (see _on_closed below), so there's
 never a bare console window or a server still quietly listening after
 the user thinks they've closed the program.
 
+On Windows that window needs Microsoft's WebView2 runtime. Without it
+pywebview silently falls back to the Internet Explorer engine, which can't
+run this app's pages - so in that case Edge or Chrome is opened instead, in
+a window of its own, or failing that the default browser (_open_in_browser).
+
 Use `python app.py` instead for development, which keeps Flask's debug
 mode/auto-reload and opens in your own regular browser - the webview
 window has no DevTools, address bar, or reload button."""
@@ -25,10 +30,15 @@ import os
 # setting it this early is simplest and always early enough.
 os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
 
+import logging
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+import webbrowser
+from pathlib import Path
 
 import webview
 
@@ -57,7 +67,89 @@ def _on_closed():
     os._exit(0)
 
 
+WINDOW_WIDTH, WINDOW_HEIGHT = 1400, 900
+
+WEBVIEW2_DOWNLOAD_PAGE = "https://developer.microsoft.com/microsoft-edge/webview2/"
+_WEBVIEW2_CLIENT = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+_DOTNET_462_RELEASE = 394802  # the oldest .NET Framework pywebview uses WebView2 with
+
+
+def _registry_value(root, path, name):
+    import winreg
+    try:
+        with winreg.OpenKey(getattr(winreg, root), path) as key:
+            return winreg.QueryValueEx(key, name)[0]
+    except OSError:
+        return None
+
+
+def _has_webview2():
+    """Microsoft's documented check: the runtime's version ("pv") under any
+    of these keys, set and not 0.0.0.0."""
+    versions = [
+        _registry_value("HKEY_LOCAL_MACHINE", rf"SOFTWARE\WOW6432Node\{_WEBVIEW2_CLIENT}", "pv"),
+        _registry_value("HKEY_LOCAL_MACHINE", rf"SOFTWARE\{_WEBVIEW2_CLIENT}", "pv"),
+        _registry_value("HKEY_CURRENT_USER", rf"SOFTWARE\{_WEBVIEW2_CLIENT}", "pv"),
+    ]
+    dotnet = _registry_value(
+        "HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full", "Release"
+    )
+    return any(v and v != "0.0.0.0" for v in versions) and (dotnet or 0) >= _DOTNET_462_RELEASE
+
+
+def _find_chromium_browser():
+    """Path of an installed Edge or Chrome, or None."""
+    for exe in ("msedge.exe", "chrome.exe"):
+        for root in ("HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER"):
+            path = _registry_value(
+                root, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}", ""
+            )
+            path = (path or "").strip('"')
+            if path and Path(path).is_file():
+                return path
+    return None
+
+
+def _open_in_browser(url, reason):
+    """Run without the app's own window: in Edge or Chrome with no address
+    bar or tabs, else in the default browser. Returns when the program
+    should end."""
+    # The pages poll the server every second; don't scroll this message away.
+    logging.getLogger("werkzeug").setLevel(logging.WARNING)
+    print(f"\n{reason}\n"
+          "Програмата ще се отвори в браузър. За да работи в собствен прозорец, инсталирайте\n"
+          f"WebView2 Runtime (безплатно, от Microsoft): {WEBVIEW2_DOWNLOAD_PAGE}\n", flush=True)
+    browser = _find_chromium_browser()
+    if browser:
+        # A profile of its own makes this a separate browser process, which
+        # ends when its window is closed - that's how we know to stop.
+        profile = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SolarStudio" / "browser"
+        started = time.monotonic()
+        try:
+            subprocess.run([
+                browser, f"--app={url}", f"--user-data-dir={profile}",
+                f"--window-size={WINDOW_WIDTH},{WINDOW_HEIGHT}",
+                "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
+            ], check=False)
+            if time.monotonic() - started > 5:
+                return
+            # Gone at once: it handed the window over to another process, so
+            # there's nothing to wait for. Keep serving, as below.
+        except OSError:
+            webbrowser.open(url)
+    else:
+        webbrowser.open(url)
+    print("Затворете този черен прозорец, за да спрете програмата.", flush=True)
+    while True:
+        time.sleep(3600)
+
+
 if __name__ == "__main__":
+    if sys.stdout is not None:
+        # Never let a message in Cyrillic stop the program on a console (or a
+        # log file) whose encoding can't show it.
+        sys.stdout.reconfigure(errors="replace")
+
     url = f"http://127.0.0.1:{app.PORT}/"
 
     server_thread = threading.Thread(
@@ -66,9 +158,19 @@ if __name__ == "__main__":
     server_thread.start()
     _wait_until_ready(url)
 
+    if sys.platform == "win32" and not _has_webview2():
+        _open_in_browser(url, "На този компютър липсва WebView2.")
+        _on_closed()
+
     window = webview.create_window(
         "Solar Studio", url,
-        width=1400, height=900, min_size=(1000, 650),
+        width=WINDOW_WIDTH, height=WINDOW_HEIGHT, min_size=(1000, 650),
     )
     window.events.closed += _on_closed
-    webview.start()
+    try:
+        webview.start()
+    except Exception as exc:
+        if sys.platform != "win32":
+            raise
+        _open_in_browser(url, f"Прозорецът на програмата не можа да се отвори ({exc}).")
+        _on_closed()
