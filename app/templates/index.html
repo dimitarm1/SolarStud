@@ -22,7 +22,12 @@
     </button>
   </div>
   {% endif %}
-  <div class="bed-grid {{ 'bed-grid--wrapped' if beds|length > 4 }}">
+  <div class="hw-error-banner" id="main-card-notice" hidden>
+    {{ icon('card', 'hw-error-icon') }}
+    <span id="main-card-notice-text" role="alert"></span>
+  </div>
+  <div class="bed-grid {{ 'bed-grid--wrapped' if beds|length > 4 }}"
+       data-barcode-cards="{{ 1 if use_barcode_cards else 0 }}" data-chip-cards="{{ 1 if use_chip_cards else 0 }}">
     {% for bed in beds %}
     <a class="bed-card {{ 'js-countdown phase-' + bed.stage if bed.status == 'running' }}"
        href="{{ url_for('bed_detail', bed_id=bed.id) }}"

@@ -1236,7 +1236,8 @@ def search_cards():
     if number:
         # A scanned barcode: that exact card or nothing, never a partial match.
         found = sales.find_card_by_number(number)
-        cards = [sales.get_card(found["id"])] if found and found["status"] == "active" else []
+        usable = found and (found["status"] == "active" or request.args.get("include_returned"))
+        cards = [sales.get_card(found["id"])] if usable else []
     else:
         search = request.args.get("q", "").strip()
         cards = sales.list_cards(status="active", search=search, limit=CARD_SEARCH_LIMIT)

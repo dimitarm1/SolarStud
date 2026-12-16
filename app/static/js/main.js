@@ -355,6 +355,47 @@
     });
   });
 
+  // A barcode scanner types the card number and then Enter into whatever has
+  // the focus. This collects a number typed outside any text field and hands
+  // it to onScan, so its Enter never reaches a focused drum, button or link.
+  function captureCardScans(onScan, isActive = () => true) {
+    const SCAN_GAP_MS = 1000;
+    let scanned = "";
+    let lastKeyAt = 0;
+    let handledAt = -Infinity;
+    let busy = false;
+
+    document.addEventListener("keydown", async (evt) => {
+      const now = performance.now();
+      if (evt.key === "Enter" && (busy || now - handledAt < SCAN_GAP_MS)) {
+        // A second Enter from the same scan must not start or dismiss anything.
+        evt.preventDefault();
+        evt.stopPropagation();
+        return;
+      }
+      if (evt.ctrlKey || evt.altKey || evt.metaKey) return;
+      if (evt.target.closest("input:not([type=range]), select, textarea, dialog")) return;
+      if (!isActive()) return;
+      if (now - lastKeyAt > SCAN_GAP_MS) scanned = "";
+      if (evt.key === "Enter" && scanned) {
+        evt.preventDefault();
+        evt.stopPropagation();
+        const number = scanned;
+        scanned = "";
+        busy = true;
+        try {
+          await onScan(number);
+        } finally {
+          busy = false;
+          handledAt = performance.now();
+        }
+      } else if (evt.key.length === 1 && evt.key !== " ") {
+        scanned += evt.key;
+        lastKeyAt = now;
+      }
+    }, true);
+  }
+
   // Main screen live refresh: the controllers have their own physical
   // buttons, so a session can be set/started/stopped directly on a unit
   // with no PC involved at all. Poll the lightweight status endpoint often
@@ -436,6 +477,67 @@
     }
 
     setInterval(pollStatus, STATUS_POLL_MS);
+  }
+
+  // Main screen: scanning a barcode card or inserting a chip card opens it.
+  if (bedGrid) {
+    const cardNotice = document.getElementById("main-card-notice");
+    const showCardNotice = (text) => {
+      cardNotice.hidden = !text;
+      document.getElementById("main-card-notice-text").textContent = text;
+    };
+
+    captureCardScans(async (number) => {
+      showCardNotice("");
+      if (bedGrid.dataset.barcodeCards === "0") {
+        showCardNotice("Студиото работи само с чип карти.");
+        return;
+      }
+      try {
+        const res = await fetch(`/api/cards/search?include_returned=1&number=${encodeURIComponent(number)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const card = (await res.json()).cards[0];
+        if (card) window.location.href = `/cards/${card.id}`;
+        else showCardNotice(`Няма карта с номер ${number}.`);
+      } catch (err) {
+        showCardNotice("Картата не може да бъде проверена - опитайте отново.");
+      }
+    });
+
+    // Only a card inserted while this screen is open counts: whatever is in
+    // the reader when it opens (e.g. left there after starting a session) is
+    // the baseline, or it would never be possible to stay here.
+    let seenToken = null;
+    let readFailures = 0;
+    async function watchChipReader() {
+      let delay = 1000;
+      try {
+        if (!document.hidden) {
+          const res = await fetch("/api/chipcard/status");
+          const status = await res.json();
+          if (status.state === "no_reader") delay = 5000;
+          if (seenToken === null || status.state !== "present") {
+            seenToken = status.token;
+            readFailures = 0;
+          } else if (status.token !== seenToken) {
+            const data = await (await fetch("/api/chipcard/read")).json();
+            readFailures += 1; // a card still sliding in can fail the first read
+            if (data.ok && data.known) {
+              seenToken = status.token; // in case "back" returns to this very page
+              window.location.href = "/cards?chip_refresh=1#chip-card-panel";
+            } else if (data.ok || readFailures >= 3) {
+              seenToken = status.token;
+              readFailures = 0;
+              showCardNotice(data.ok ? "Чип картата не е в базата данни." : data.error || "Грешка при четене на чип картата.");
+            }
+          }
+        }
+      } catch (err) {
+        delay = 5000; // transient network hiccup
+      }
+      setTimeout(watchChipReader, delay);
+    }
+    if (bedGrid.dataset.chipCards === "1") watchChipReader();
   }
 
   // Right-click menu of a bed card on the main screen. What's offered depends
@@ -1019,22 +1121,12 @@
     });
 
     // Quick start: scanning a card while the focus is anywhere but a text
-    // field (the session-length drum has it when the page opens). The typed
-    // number is collected here and its Enter never reaches the drum or a
-    // button, which would start the session as a cash payment.
-    const SCAN_GAP_MS = 1000;
-    let scanned = "";
-    let lastScanKeyAt = 0;
-    let scanHandledAt = -Infinity;
-    let scanBusy = false;
-
+    // field (the session-length drum has it when the page opens).
     async function payWithScannedCard(number) {
       if (paymentCardSearchInput.dataset.enabled === "0") {
-        scanHandledAt = performance.now();
         showScanError("Студиото работи само с чип карти. Нищо не е стартирано.");
         return;
       }
-      scanBusy = true;
       try {
         // Same as typing in the search field: drops a selected card or chip.
         paymentCardSearchInput.value = "";
@@ -1049,35 +1141,10 @@
         paymentForm.requestSubmit();
       } catch (err) {
         showScanError("Картата не може да бъде проверена. Нищо не е стартирано - опитайте отново.");
-      } finally {
-        scanBusy = false;
-        scanHandledAt = performance.now();
       }
     }
-
-    document.addEventListener("keydown", (evt) => {
-      const now = performance.now();
-      if (evt.key === "Enter" && (scanBusy || now - scanHandledAt < SCAN_GAP_MS)) {
-        // A second Enter from the same scan must not start or dismiss anything.
-        evt.preventDefault();
-        evt.stopPropagation();
-        return;
-      }
-      if (evt.ctrlKey || evt.altKey || evt.metaKey) return;
-      if (evt.target.closest("input:not([type=range]), select, textarea, dialog")) return;
-      if (!paymentForm || paymentForm.offsetParent === null) return; // "add minutes" is closed
-      if (now - lastScanKeyAt > SCAN_GAP_MS) scanned = "";
-      if (evt.key === "Enter" && scanned) {
-        evt.preventDefault();
-        evt.stopPropagation();
-        const number = scanned;
-        scanned = "";
-        payWithScannedCard(number);
-      } else if (evt.key.length === 1 && evt.key !== " ") {
-        scanned += evt.key;
-        lastScanKeyAt = now;
-      }
-    }, true);
+    // Not while "add minutes" is closed.
+    if (paymentForm) captureCardScans(payWithScannedCard, () => paymentForm.offsetParent !== null);
 
     // When the card's whole balance isn't enough, the operator has to agree
     // to collect the rest in cash first. Lowering the card amount by hand is
