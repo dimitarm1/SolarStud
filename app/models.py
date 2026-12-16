@@ -736,7 +736,7 @@ def _charge_chip_or_undo(bed, undo_times, charge_args, studio_args, expected):
             if not is_demo_address(bed["controller_address"]):
                 controller_link.set_time(_require_serial_port(), bed["controller_address"], *undo_times())
         except controller_link.ControllerLinkError:
-            due = expected["chip_amount"] + expected["cash_amount"]
+            due = expected["all_cash_amount"]
             unpaid = {**expected, "chip_amount": 0.0, "cash_amount": 0.0, "due": due}
             return unpaid, sales.PaymentError(
                 f"ВНИМАНИЕ: солариумът работи с НЕПЛАТЕНИ минути! Вземете {due:.2f} € в брой или го спрете. "

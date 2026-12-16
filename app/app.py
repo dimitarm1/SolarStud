@@ -514,20 +514,21 @@ def chipcard_read():
             "name": known["name"], "phone": known["phone"], "email": known["email"],
             "birthdate": known["birthdate"], "note": known["note"],
         } if known else None,
+        "minutes": sales.chip_minutes_by_bed(card["client_number"], card["studio_number"], card["balance"])
+        if card["client_number"] is not None and card["balance"] else None,
     })
 
 
 @app.route("/api/chipcard/quote")
 def chipcard_quote():
-    bed_id = request.args.get("bed_id", type=int)
-    total_min = request.args.get("total_min", type=int, default=models.DEFAULT_SESSION_MINUTES)
-    chip_amount = request.args.get("chip_amount", type=float, default=0.0)
-    try:
-        return jsonify(sales.quote_chip_session(
-            bed_id, total_min, chip_amount, models.get_chip_reader_name() or None
-        ))
-    except chipcard.ChipCardError as exc:
-        return jsonify({"error": str(exc)}), 503
+    return jsonify(sales.quote_chip_session(
+        request.args.get("bed_id", type=int),
+        request.args.get("total_min", type=int, default=models.DEFAULT_SESSION_MINUTES),
+        request.args.get("chip_amount", type=float, default=0.0),
+        client_number=request.args.get("client_number", type=int),
+        studio_number=request.args.get("studio_number", type=int),
+        balance=request.args.get("balance", type=float, default=0.0),
+    ))
 
 
 @app.route("/studio/recharge-options", methods=["POST"])

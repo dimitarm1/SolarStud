@@ -357,12 +357,11 @@
     </form>
   </div>
 
-  {#- Chip cards are always charged at the bed's own price. -#}
-  {% if recharge_options and use_barcode_cards %}
+  {% if recharge_options %}
   <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Цени по солариуми за опциите</h3>
     <p class="settings-hint settings-hint--lead">
-      Цена на минута за всеки солариум при плащане с баркод карта, заредена чрез съответната опция. Празно поле
+      Цена на минута за всеки солариум при плащане с карта, заредена чрез съответната опция. Празно поле
       означава да се ползва стандартната цена на солариума.
     </p>
 

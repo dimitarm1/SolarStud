@@ -197,7 +197,7 @@ def consume_card_lots_for_minutes(conn, bed_id, total_min, card_id, requested_ca
     )
     for lot_id, amount in allocations:
         conn.execute(
-            "UPDATE card_lots SET remaining_amount = remaining_amount - ? WHERE id = ?",
+            "UPDATE card_lots SET remaining_amount = ROUND(remaining_amount - ?, 2) WHERE id = ?",
             (amount, lot_id),
         )
     return card_amount, cash_amount
@@ -217,7 +217,7 @@ def _deduct_card_money_fifo(conn, card_id, amount):
         if take <= 0:
             continue
         conn.execute(
-            "UPDATE card_lots SET remaining_amount = remaining_amount - ? WHERE id = ?",
+            "UPDATE card_lots SET remaining_amount = ROUND(remaining_amount - ?, 2) WHERE id = ?",
             (take, lot["id"]),
         )
         budget -= take
@@ -391,34 +391,48 @@ def get_card(card_id):
         conn.close()
 
 
-def card_minutes_by_bed(card_id):
-    """What a card's balance is worth in minutes on every bed: each recharge
-    that still has money left is converted at its own price for that bed (or
-    the bed's flat price), the way session payments charge it.
+def _minutes_by_bed(conn, lots):
+    """What some lots of card money are worth in minutes on every bed: each
+    is converted at its own price for that bed (or the bed's flat price), the
+    way session payments charge it.
 
     Returns {"beds": [{"number", "minutes"}], "lots": [{"name", "created_at",
     "remaining_amount", "beds": [{"price", "minutes"}]}]}, beds in display
     order. minutes is None where no price is set, as money can't be turned
     into minutes there; a bed's total then covers only the priced lots."""
+    beds = conn.execute("SELECT id, number, price_per_min FROM beds ORDER BY sort_order").fetchall()
+    names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM recharge_options")}
+    result = []
+    for lot in lots:
+        cells = []
+        for bed in beds:
+            price = _bed_rate_for_option(conn, lot["recharge_option_id"], bed["id"], bed["price_per_min"])
+            cells.append({"price": price, "minutes": lot["remaining_amount"] / price if price > 0 else None})
+        result.append({
+            "name": names.get(lot["recharge_option_id"]), "created_at": lot["created_at"],
+            "remaining_amount": lot["remaining_amount"], "beds": cells,
+        })
+    totals = []
+    for i, bed in enumerate(beds):
+        known = [lot["beds"][i]["minutes"] for lot in result if lot["beds"][i]["minutes"] is not None]
+        totals.append({"number": bed["number"], "minutes": sum(known) if known else None})
+    return {"beds": totals, "lots": result}
+
+
+def card_minutes_by_bed(card_id):
+    """_minutes_by_bed for a barcode card's recharges that still have money."""
     conn = db.get_connection()
     try:
-        beds = conn.execute("SELECT id, number, price_per_min FROM beds ORDER BY sort_order").fetchall()
-        names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM recharge_options")}
-        lots = []
-        for lot in _card_lots_fifo(conn, card_id):
-            cells = []
-            for bed in beds:
-                price = _bed_rate_for_option(conn, lot["recharge_option_id"], bed["id"], bed["price_per_min"])
-                cells.append({"price": price, "minutes": lot["remaining_amount"] / price if price > 0 else None})
-            lots.append({
-                "name": names.get(lot["recharge_option_id"]), "created_at": lot["created_at"],
-                "remaining_amount": lot["remaining_amount"], "beds": cells,
-            })
-        totals = []
-        for i, bed in enumerate(beds):
-            known = [lot["beds"][i]["minutes"] for lot in lots if lot["beds"][i]["minutes"] is not None]
-            totals.append({"number": bed["number"], "minutes": sum(known) if known else None})
-        return {"beds": totals, "lots": lots}
+        return _minutes_by_bed(conn, _card_lots_fifo(conn, card_id))
+    finally:
+        conn.close()
+
+
+def chip_minutes_by_bed(client_number, studio_number, balance):
+    """_minutes_by_bed for a chip card, see _chip_lots."""
+    conn = db.get_connection()
+    try:
+        return _minutes_by_bed(conn, _chip_lots(conn, client_number, studio_number, balance))
     finally:
         conn.close()
 
@@ -966,47 +980,97 @@ def clear_chip_card(reader_name=None, *, allowed_studio_numbers):
     return client_number
 
 
-def quote_chip_session(bed_id, total_min, requested_chip_amount, reader_name=None):
-    """Read-only preview, same response shape as quote_session_payment
-    but for a chip card - no write happens here."""
+def _chip_lots(conn, client_number, studio_number, balance):
+    """Split a chip card's balance into lots like a barcode card's, so it can
+    be charged at the prices of the recharges it came from. The card itself
+    holds only the total, but as the oldest money is always spent first,
+    what's left is the newest: the balance is matched to the recharges in this
+    studio's protocol, latest first. Whatever they don't explain (recharged
+    in another studio or in the old program) is treated as the oldest money,
+    with no recharge option, i.e. at the bed's flat price.
+
+    A recharge made in another studio isn't known here, so after one the
+    split can only be approximate."""
+    left = round(balance or 0.0, 2)
+    lots = []
+    recharges = conn.execute(
+        "SELECT id, created_at, virtual_amount, recharge_option_id FROM sales_log "
+        "WHERE kind = 'card_recharge' AND virtual_amount > 0 "
+        "AND chip_client_number = ? AND chip_studio_number = ? "
+        "AND id > (SELECT COALESCE(MAX(id), 0) FROM sales_log WHERE kind = 'chip_card_cleared' "
+        "          AND chip_client_number = ? AND chip_studio_number = ?) "
+        "ORDER BY id DESC",
+        (client_number, studio_number, client_number, studio_number),
+    )
+    for row in recharges:
+        if left <= 0:
+            break
+        amount = min(left, row["virtual_amount"])
+        lots.append({
+            "id": row["id"], "remaining_amount": amount,
+            "recharge_option_id": row["recharge_option_id"], "created_at": row["created_at"],
+        })
+        left = round(left - amount, 2)
+    if left > 0:
+        lots.append({"id": None, "remaining_amount": left, "recharge_option_id": None, "created_at": None})
+    lots.reverse()
+    return lots
+
+
+def _resolve_chip_payment(conn, bed_id, total_min, client_number, studio_number, balance, requested_amount):
+    """Same allocation as a barcode card's (_allocate_card_payment): chip
+    money at its own prices, the rest of the minutes in cash at the bed's
+    flat price. Returns (chip_amount, cash_amount, flat_price)."""
+    bed = conn.execute("SELECT price_per_min FROM beds WHERE id = ?", (bed_id,)).fetchone()
+    if bed is None:
+        raise ValueError(f"Unknown bed id {bed_id}")
+    flat_price = bed["price_per_min"]
+    requested_amount = max(0.0, float(requested_amount or 0))
+    if requested_amount <= 0:
+        return 0.0, round(total_min * flat_price, 2), flat_price
+    lots = _chip_lots(conn, client_number, studio_number, balance)
+    rates = {
+        lot["recharge_option_id"]: _bed_rate_for_option(conn, lot["recharge_option_id"], bed_id, flat_price)
+        for lot in lots
+    }
+    _allocations, chip_amount, cash_amount = _allocate_card_payment(
+        lots, total_min, requested_amount, flat_price, rates
+    )
+    return chip_amount, cash_amount, flat_price
+
+
+def quote_chip_session(bed_id, total_min, requested_chip_amount, client_number, studio_number, balance):
+    """Read-only preview, same response shape as quote_session_payment but
+    for a chip card, given what was read from it when it was inserted - the
+    card isn't read again for every change of the form, only when charged."""
     conn = db.get_connection()
     try:
-        bed = conn.execute("SELECT price_per_min FROM beds WHERE id = ?", (bed_id,)).fetchone()
-        if bed is None:
-            raise ValueError(f"Unknown bed id {bed_id}")
-        flat_price = bed["price_per_min"]
+        card = (client_number, studio_number, balance)
+        chip_amount, cash_amount, flat_price = _resolve_chip_payment(
+            conn, bed_id, total_min, *card, requested_chip_amount
+        )
+        balance_after = round(balance - chip_amount, 2)
+        minutes_after = 0.0
+        for lot in _chip_lots(conn, client_number, studio_number, balance_after):
+            rate = _bed_rate_for_option(conn, lot["recharge_option_id"], bed_id, flat_price)
+            if rate > 0:
+                minutes_after += lot["remaining_amount"] / rate
+        return {
+            "card_amount": chip_amount,
+            "cash_amount": cash_amount,
+            "card_amount_max": _resolve_chip_payment(conn, bed_id, total_min, *card, balance)[0],
+            "card_balance_after": balance_after,
+            "card_minutes_after": round(minutes_after, 1),
+        }
     finally:
         conn.close()
-
-    card = chipcard.read_card(reader_name)
-    balance = card["balance"] or 0.0
-    total_cost = round(total_min * flat_price, 2)
-    requested_chip_amount = max(0.0, float(requested_chip_amount or 0))
-    chip_amount = round(min(requested_chip_amount, balance, total_cost), 2)
-    cash_amount = round(total_cost - chip_amount, 2)
-    return {
-        "card_amount": chip_amount,
-        "cash_amount": cash_amount,
-        "card_balance_after": round(balance - chip_amount, 2),
-        "client_name": card["client_name"],
-        "client_number": card["client_number"],
-    }
 
 
 def _plan_chip_charge(bed_id, total_min, requested_chip_amount, reader_name,
                       this_studio_number, allowed_studio_numbers):
     """Read the chip card and work out how much of `requested_chip_amount`
-    it can cover (capped by its balance and the session's total cost).
+    it can cover (see _resolve_chip_payment).
     Returns (card, breakdown); nothing is written."""
-    conn = db.get_connection()
-    try:
-        bed = conn.execute("SELECT price_per_min FROM beds WHERE id = ?", (bed_id,)).fetchone()
-        if bed is None:
-            raise ValueError(f"Unknown bed id {bed_id}")
-        flat_price = bed["price_per_min"]
-    finally:
-        conn.close()
-
     card = chipcard.read_card(reader_name)
     if card["client_number"] is None:
         raise PaymentError("Картата не е издадена.")
@@ -1014,12 +1078,18 @@ def _plan_chip_charge(bed_id, total_min, requested_chip_amount, reader_name,
         raise PaymentError("Балансът на картата не може да бъде прочетен (повредени данни).")
     _require_known_studio(card, allowed_studio_numbers)
 
-    total_cost = round(total_min * flat_price, 2)
-    requested_chip_amount = max(0.0, float(requested_chip_amount or 0))
-    chip_amount = round(min(requested_chip_amount, card["balance"], total_cost), 2)
+    conn = db.get_connection()
+    try:
+        chip_amount, cash_amount, flat_price = _resolve_chip_payment(
+            conn, bed_id, total_min, card["client_number"], card["studio_number"],
+            card["balance"], requested_chip_amount,
+        )
+    finally:
+        conn.close()
     return card, {
         "chip_amount": chip_amount,
-        "cash_amount": round(total_cost - chip_amount, 2),
+        "cash_amount": cash_amount,
+        "all_cash_amount": round(total_min * flat_price, 2),  # due if the card can't be charged after all
         "client_number": card["client_number"],
         "client_name": card["client_name"],
         "new_balance": round(card["balance"] - chip_amount, 2),

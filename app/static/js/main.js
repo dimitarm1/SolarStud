@@ -949,7 +949,9 @@
     const totalMin = () => billableMin(sessionLengthInput);
 
     function updateCashDueLocally() {
-      if (paymentCardIdInput.value) return; // only the server knows the card's rates
+      const chipField = document.getElementById("payment-chip-amount-field");
+      const chipPays = chipField && !chipField.hidden;
+      if (paymentCardIdInput.value || chipPays) return; // only the server knows the card's rates
       paymentCashDue.textContent = `${(totalMin() * pricePerMin).toFixed(2)} €`;
     }
 
@@ -1238,7 +1240,11 @@
     const chipForm = paymentChipAmountInput.form;
     let chipBalance = 0;
     let chipClientNumber = null;
+    let chipStudioNumber = null;
+    let chipLabel = "";
     let chipQuoteTimer = null;
+    let chipQuoteSeq = 0; // drops replies overtaken by a newer change
+    let applyingChipQuote = false;
     let chipAtMax = true; // same card-first rule as the virtual card above
     const paymentChipAmountValue = document.getElementById("chip-amount-value");
     const paymentChipCashDueRow = document.getElementById("payment-cash-due-row");
@@ -1255,34 +1261,25 @@
       }
     }
 
-    // What's left to pay in cash, or null while a barcode card is paying.
-    function chipCashDue() {
-      if (paymentCardIdInput && paymentCardIdInput.value) return null;
-      const chipAmount = chipClientNumber === null ? 0 : parseFloat(paymentChipAmountInput.value || "0");
-      return Math.max(0, Math.round((chipTotalMin() * chipPricePerMin - chipAmount) * 100) / 100);
-    }
-
-    function showChipCashDue() {
-      const cash = chipCashDue();
-      if (paymentCashDue && cash !== null) paymentCashDue.textContent = `${cash.toFixed(2)} €`;
+    function showChipAmount(amount, max) {
+      applyingChipQuote = true;
+      paymentChipAmountInput.max = max.toFixed(2);
+      paymentChipAmountInput.value = amount.toFixed(2);
+      paymentChipAmountInput.dispatchEvent(new Event("input")); // label + fill
+      applyingChipQuote = false;
     }
 
     function clearChipSelection() {
       clearTimeout(chipQuoteTimer);
+      chipQuoteSeq += 1;
       chipClientNumber = null;
       chipBalance = 0;
       paymentChipAmountField.hidden = true;
-      paymentChipAmountInput.value = 0;
-      showChipCashDue();
-    }
-
-    function updateChipAmountBounds() {
-      const max = Math.max(0, Math.min(chipBalance, chipTotalMin() * chipPricePerMin));
-      paymentChipAmountInput.max = max.toFixed(2);
-      if (chipAtMax || parseFloat(paymentChipAmountInput.value) > max) {
-        paymentChipAmountInput.value = max.toFixed(2);
+      showChipAmount(0, 0);
+      const barcodePays = paymentCardIdInput && paymentCardIdInput.value;
+      if (paymentCashDue && !barcodePays) {
+        paymentCashDue.textContent = `${(chipTotalMin() * chipPricePerMin).toFixed(2)} €`;
       }
-      paymentChipAmountInput.dispatchEvent(new Event("input"));
     }
 
     function setChipAmount(toMax) {
@@ -1292,28 +1289,43 @@
       paymentChipAmountInput.dispatchEvent(new Event("input"));
     }
 
-    function fetchChipQuote() {
-      if (!chipBedId || chipClientNumber === null) return;
-      showChipCashDue();
-      const clientNumber = chipClientNumber;
+    // Like a barcode card's: at the maximum, offer the whole balance and let
+    // the server cap it at what the session costs at the card's own prices.
+    function requestedChipAmount() {
+      if (chipClientNumber === null) return "0";
+      return chipAtMax ? String(chipBalance) : paymentChipAmountInput.value || "0";
+    }
+
+    function chipQuoteUrl() {
       const params = new URLSearchParams({
         bed_id: chipBedId,
         total_min: chipTotalMin(),
-        chip_amount: paymentChipAmountInput.value || "0",
+        chip_amount: requestedChipAmount(),
+        client_number: chipClientNumber,
+        studio_number: chipStudioNumber,
+        balance: chipBalance,
       });
+      return `/api/chipcard/quote?${params.toString()}`;
+    }
+
+    function fetchChipQuote() {
+      if (!chipBedId || chipClientNumber === null) return;
+      const url = chipQuoteUrl();
+      const seq = ++chipQuoteSeq;
       clearTimeout(chipQuoteTimer);
       chipQuoteTimer = setTimeout(async () => {
         try {
-          const res = await fetch(`/api/chipcard/quote?${params.toString()}`);
+          const res = await fetch(url);
           if (!res.ok) return;
           const data = await res.json();
-          if (data.error || chipClientNumber !== clientNumber || data.client_number !== clientNumber) return;
+          if (seq !== chipQuoteSeq) return;
+          showChipAmount(data.card_amount, data.card_amount_max);
           if (paymentCashDue) paymentCashDue.textContent = `${data.cash_amount.toFixed(2)} €`;
           paymentChipInfo.textContent =
-            `Чип карта №${data.client_number}${data.client_name ? " — " + data.client_name : ""} ` +
-            `— остатък ${data.card_balance_after.toFixed(2)} €`;
+            `${chipLabel} — остатък ${data.card_balance_after.toFixed(2)} € ` +
+            `(≈ ${data.card_minutes_after.toFixed(1)} мин на този солариум)`;
         } catch (err) {
-          // leave the local estimate in place on a transient network hiccup
+          // leave the last shown amounts in place on a transient network hiccup
         }
       }, 150);
     }
@@ -1329,13 +1341,14 @@
       }
       clearVirtualCardForChip();
       chipClientNumber = card.client_number;
+      chipStudioNumber = card.studio_number;
       chipBalance = card.balance;
       const name = (data.known && data.known.name) || card.client_name || "";
-      paymentChipInfo.textContent =
-        `Чип карта №${card.client_number}${name ? " — " + name : ""} — баланс ${card.balance.toFixed(2)} €`;
+      chipLabel = `Чип карта №${card.client_number}${name ? " — " + name : ""}`;
+      paymentChipInfo.textContent = `${chipLabel} — баланс ${card.balance.toFixed(2)} €`;
       paymentChipAmountField.hidden = false;
       chipAtMax = true;
-      updateChipAmountBounds();
+      fetchChipQuote();
     }
 
     const CHIP_POLL_MS = 1000;
@@ -1405,15 +1418,32 @@
 
     // Same rule as for barcode cards: if the whole balance isn't enough, the
     // operator has to agree to collect the rest in cash first.
-    chipForm.addEventListener("submit", (evt) => {
+    let checkingChip = false;
+    chipForm.addEventListener("submit", async (evt) => {
       if (chipClientNumber === null || !chipAtMax || !askConfirm) return;
-      const cash = chipCashDue();
-      if (!cash) return;
       evt.preventDefault();
-      askLowBalance(parseFloat(paymentChipAmountInput.value || "0"), cash, chipForm);
+      if (checkingChip) return;
+      checkingChip = true;
+      try {
+        const res = await fetch(chipQuoteUrl());
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.cash_amount > 0) askLowBalance(data.card_amount, data.cash_amount, chipForm);
+        else chipForm.submit(); // skips this listener
+      } catch (err) {
+        paymentChipInfo.textContent = "Плащането не може да бъде проверено. Нищо не е стартирано - опитайте отново.";
+      } finally {
+        checkingChip = false;
+      }
+    });
+
+    // Submit exactly what was quoted, even if the last quote is still on its way.
+    chipForm.addEventListener("formdata", (evt) => {
+      evt.formData.set("chip_amount", requestedChipAmount());
     });
 
     paymentChipAmountInput.addEventListener("input", (evt) => {
+      if (applyingChipQuote) return;
       if (evt.isTrusted) {
         chipAtMax = parseFloat(paymentChipAmountInput.value) >= parseFloat(paymentChipAmountInput.max);
       }
@@ -1429,10 +1459,7 @@
 
     if (sessionLengthInput) {
       sessionLengthInput.addEventListener("input", () => {
-        if (chipClientNumber !== null) {
-          updateChipAmountBounds();
-          fetchChipQuote();
-        }
+        if (chipClientNumber !== null) fetchChipQuote();
       });
     }
 
@@ -1823,6 +1850,49 @@
     });
   }
 
+  // The same table as on a barcode card's page (card_detail.html): what's
+  // left in minutes on every bed, in total and per recharge.
+  function renderChipMinutes(table, minutes, balance) {
+    const fmt = (value) => (value === null ? "—" : value.toFixed(1).replace(/\.0$/, ""));
+    const cell = (tag, text, small, title) => {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      if (small) {
+        const smallEl = document.createElement("small");
+        smallEl.textContent = small;
+        el.append(" ", smallEl);
+      }
+      if (title) el.title = title;
+      return el;
+    };
+    const row = (...cells) => {
+      const tr = document.createElement("tr");
+      tr.append(...cells);
+      return tr;
+    };
+    const noPrice = (value) => (value === null ? "Няма зададена цена за този солариум" : "");
+    const head = document.createElement("thead");
+    head.append(row(
+      cell("th", "Остатък в минути"), cell("th", "Сума"),
+      ...minutes.beds.map((bed) => cell("th", bed.number, "", bed.number))
+    ));
+    const body = document.createElement("tbody");
+    const total = row(
+      cell("td", "Общо"), cell("td", `${balance.toFixed(2)} €`),
+      ...minutes.beds.map((bed) => cell("td", fmt(bed.minutes), "", noPrice(bed.minutes)))
+    );
+    total.className = "card-minutes__total";
+    body.append(total, ...minutes.lots.map((lot) => row(
+      cell("td", lot.name || (lot.created_at ? "—" : "Друг остатък"),
+        lot.created_at ? lot.created_at.slice(0, 10).split("-").reverse().join(".") : "",
+        lot.created_at ? "" : "Не е от записано тук презареждане - по нормалната цена на солариума"),
+      cell("td", `${lot.remaining_amount.toFixed(2)} €`),
+      ...lot.beds.map((c) => cell("td", fmt(c.minutes),
+        c.minutes === null ? "" : `${c.price.toFixed(2)} €/мин`, noPrice(c.minutes)))
+    )));
+    table.replaceChildren(head, body);
+  }
+
   // Chip-card test read on the Studio page - lets staff confirm the
   // reader/card setup actually works before relying on it for payment.
   const chipTestReadBtn = document.getElementById("chip-test-read-btn");
@@ -1867,6 +1937,7 @@
   const chipCardError = document.getElementById("chip-card-error");
   const chipCardErrorText = document.getElementById("chip-card-error-text");
   const chipCardInfo = document.getElementById("chip-card-info");
+  const chipMinutes = document.getElementById("chip-minutes");
   const chipCardInfoBody = document.getElementById("chip-card-info-body");
   const chipIssueForm = document.getElementById("chip-issue-form");
   const chipRechargeForm = document.getElementById("chip-recharge-form");
@@ -1879,6 +1950,7 @@
       chipCardReadBtn.disabled = true;
       chipCardError.hidden = true;
       chipCardInfo.hidden = true;
+      chipMinutes.hidden = true;
       chipIssueForm.hidden = true;
       chipRechargeForm.hidden = true;
       if (chipEditForm) chipEditForm.hidden = true;
@@ -1895,6 +1967,10 @@
         const card = data.card;
         renderChipCardTableRows(chipCardInfoBody, card, data.known && data.known.name);
         chipCardInfo.hidden = false;
+        if (data.minutes) {
+          renderChipMinutes(document.getElementById("chip-minutes-table"), data.minutes, card.balance);
+          chipMinutes.hidden = false;
+        }
         if (card.client_number === null) {
           chipIssueForm.hidden = false;
         } else {
