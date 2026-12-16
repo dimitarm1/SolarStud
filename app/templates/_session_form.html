@@ -64,6 +64,11 @@
     <select class="controller-picker-select payment-card-results" id="payment-card-results" size="6" hidden></select>
   </label>
 
+  <div class="hw-error-banner" id="payment-scan-error" style="margin-top:10px;" hidden>
+    {{ icon('warning', 'hw-error-icon') }}
+    <span id="payment-scan-error-text" role="alert"></span>
+  </div>
+
   <p class="payment-section__card-balance" id="payment-card-balance-info" hidden>
     Баланс по картата: <strong id="payment-card-balance-amount">0.00 €</strong>
     <span id="payment-card-balance-minutes"></span>

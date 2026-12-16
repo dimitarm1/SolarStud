@@ -1178,8 +1178,14 @@ CARD_SEARCH_LIMIT = 20
 
 @app.route("/api/cards/search")
 def search_cards():
-    search = request.args.get("q", "").strip()
-    cards = sales.list_cards(status="active", search=search, limit=CARD_SEARCH_LIMIT)
+    number = request.args.get("number", "").strip()
+    if number:
+        # A scanned barcode: that exact card or nothing, never a partial match.
+        found = sales.find_card_by_number(number)
+        cards = [sales.get_card(found["id"])] if found and found["status"] == "active" else []
+    else:
+        search = request.args.get("q", "").strip()
+        cards = sales.list_cards(status="active", search=search, limit=CARD_SEARCH_LIMIT)
     results = [
         {
             "id": c["id"],

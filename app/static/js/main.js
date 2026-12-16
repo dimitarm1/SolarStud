@@ -679,16 +679,20 @@
   // rather than the browser's confirm(), whose OK/Cancel can't be relabeled.
   // "Не" is focused by default, so a stray Enter never deletes anything.
   const confirmDialog = document.getElementById("confirm-dialog");
+  let askConfirm = null; // (text, yesLabel, form): submits form on "yes"
   if (confirmDialog) {
     let pendingForm = null;
+    askConfirm = (text, yesLabel, form) => {
+      pendingForm = form;
+      document.getElementById("confirm-dialog-text").textContent = text;
+      document.getElementById("confirm-dialog-yes").textContent = yesLabel;
+      confirmDialog.showModal();
+      document.getElementById("confirm-dialog-no").focus();
+    };
     document.querySelectorAll("form[data-confirm]").forEach((form) => {
       form.addEventListener("submit", (evt) => {
         evt.preventDefault();
-        pendingForm = form;
-        document.getElementById("confirm-dialog-text").textContent = form.dataset.confirm;
-        document.getElementById("confirm-dialog-yes").textContent = form.dataset.confirmYes || "Да, изтрий";
-        confirmDialog.showModal();
-        document.getElementById("confirm-dialog-no").focus();
+        askConfirm(form.dataset.confirm, form.dataset.confirmYes || "Да, изтрий", form);
       });
     });
     document.getElementById("confirm-dialog-no").addEventListener("click", () => confirmDialog.close());
@@ -748,6 +752,8 @@
     let applyingQuote = false;
     const paymentCardAmountValue = document.getElementById("card-amount-value");
     const paymentCashDueRow = document.getElementById("payment-cash-due-row");
+    const scanError = document.getElementById("payment-scan-error");
+    const paymentForm = paymentCardSearchInput.form;
 
     const totalMin = () => billableMin(sessionLengthInput);
 
@@ -781,20 +787,25 @@
       paymentCardBalanceInfo.hidden = false;
     }
 
-    function fetchQuote() {
-      if (!bedId) return;
-      const cardId = paymentCardIdInput.value;
+    function quoteUrl() {
       const params = new URLSearchParams({
         bed_id: bedId,
         total_min: totalMin(),
-        card_id: cardId || "",
+        card_id: paymentCardIdInput.value,
         card_amount: requestedCardAmount(),
       });
+      return `/api/sessions/quote?${params.toString()}`;
+    }
+
+    function fetchQuote() {
+      if (!bedId) return;
+      const cardId = paymentCardIdInput.value;
+      const url = quoteUrl();
       const seq = ++quoteSeq;
       clearTimeout(quoteTimer);
       quoteTimer = setTimeout(async () => {
         try {
-          const res = await fetch(`/api/sessions/quote?${params.toString()}`);
+          const res = await fetch(url);
           if (!res.ok) return;
           const data = await res.json();
           if (seq !== quoteSeq || paymentCardIdInput.value !== cardId) return;
@@ -824,14 +835,35 @@
       fetchQuote();
     }
 
-    function selectCard(option) {
-      paymentCardIdInput.value = option.value;
-      selectedBalance = parseFloat(option.dataset.balance || "0");
-      paymentCardSearchInput.value = option.dataset.label || option.textContent;
+    function selectCard(card) {
+      showScanError("");
+      paymentCardIdInput.value = card.id;
+      selectedBalance = card.balance;
+      paymentCardSearchInput.value = card.label;
       paymentCardResults.hidden = true;
       paymentCardAmountField.hidden = false;
       cardAtMax = true;
       fetchQuote();
+    }
+
+    function selectCardOption(opt) {
+      if (!opt || opt.disabled || !opt.value) return;
+      selectCard({ id: opt.value, balance: parseFloat(opt.dataset.balance || "0"), label: opt.dataset.label });
+    }
+
+    function showScanError(text) {
+      if (!scanError) return;
+      scanError.hidden = !text;
+      document.getElementById("payment-scan-error-text").textContent = text;
+      if (text) scanError.scrollIntoView({ block: "center" });
+    }
+
+    // The active card with exactly this number, or null. Throws when the
+    // server can't be reached.
+    async function findCardByNumber(number) {
+      const res = await fetch(`/api/cards/search?number=${encodeURIComponent(number)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()).cards[0] || null;
     }
 
     async function runCardSearch(q) {
@@ -862,6 +894,7 @@
     }
 
     paymentCardSearchInput.addEventListener("input", () => {
+      showScanError("");
       if (paymentCardIdInput.value) clearSelection();
       const q = paymentCardSearchInput.value.trim();
       clearTimeout(searchTimer);
@@ -882,17 +915,114 @@
     paymentCardSearchInput.addEventListener("keydown", async (evt) => {
       if (evt.key !== "Enter") return;
       evt.preventDefault();
+      if (paymentCardIdInput.value) return; // already picked (some scanners send Enter twice)
       clearTimeout(searchTimer);
-      await runCardSearch(paymentCardSearchInput.value.trim());
-      const opts = paymentCardResults.options;
-      if (opts.length === 1 && opts[0].value) {
-        selectCard(opts[0]);
+      const q = paymentCardSearchInput.value.trim();
+      const exact = q ? await findCardByNumber(q).catch(() => null) : null;
+      if (exact) {
+        selectCard(exact);
+        return;
       }
+      await runCardSearch(q);
+      if (paymentCardResults.options.length === 1) selectCardOption(paymentCardResults.options[0]);
     });
 
+    // Quick start: scanning a card while the focus is anywhere but a text
+    // field (the session-length drum has it when the page opens). The typed
+    // number is collected here and its Enter never reaches the drum or a
+    // button, which would start the session as a cash payment.
+    const SCAN_GAP_MS = 1000;
+    let scanned = "";
+    let lastScanKeyAt = 0;
+    let scanHandledAt = -Infinity;
+    let scanBusy = false;
+
+    async function payWithScannedCard(number) {
+      scanBusy = true;
+      try {
+        // Same as typing in the search field: drops a selected card or chip.
+        paymentCardSearchInput.value = "";
+        paymentCardSearchInput.dispatchEvent(new Event("input"));
+        clearTimeout(searchTimer);
+        const card = await findCardByNumber(number);
+        if (!card) {
+          showScanError(`Няма активна карта с номер ${number}. Нищо не е стартирано.`);
+          return;
+        }
+        selectCard(card);
+        paymentForm.requestSubmit();
+      } catch (err) {
+        showScanError("Картата не може да бъде проверена. Нищо не е стартирано - опитайте отново.");
+      } finally {
+        scanBusy = false;
+        scanHandledAt = performance.now();
+      }
+    }
+
+    document.addEventListener("keydown", (evt) => {
+      const now = performance.now();
+      if (evt.key === "Enter" && (scanBusy || now - scanHandledAt < SCAN_GAP_MS)) {
+        // A second Enter from the same scan must not start or dismiss anything.
+        evt.preventDefault();
+        evt.stopPropagation();
+        return;
+      }
+      if (evt.ctrlKey || evt.altKey || evt.metaKey) return;
+      if (evt.target.closest("input:not([type=range]), select, textarea, dialog")) return;
+      if (!paymentForm || paymentForm.offsetParent === null) return; // "add minutes" is closed
+      if (now - lastScanKeyAt > SCAN_GAP_MS) scanned = "";
+      if (evt.key === "Enter" && scanned) {
+        evt.preventDefault();
+        evt.stopPropagation();
+        const number = scanned;
+        scanned = "";
+        payWithScannedCard(number);
+      } else if (evt.key.length === 1 && evt.key !== " ") {
+        scanned += evt.key;
+        lastScanKeyAt = now;
+      }
+    }, true);
+
+    // When the card's whole balance isn't enough, the operator has to agree
+    // to collect the rest in cash first. Lowering the card amount by hand is
+    // already a deliberate choice, so that isn't asked about again.
+    let checkingBalance = false;
+    if (paymentForm) {
+      paymentForm.addEventListener("submit", async (evt) => {
+        if (checkingBalance) {
+          evt.preventDefault();
+          return;
+        }
+        if (!paymentCardIdInput.value || !cardAtMax) return;
+        evt.preventDefault();
+        checkingBalance = true;
+        try {
+          const res = await fetch(quoteUrl());
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data.cash_amount > 0) {
+            const adding = parseFloat(sessionLengthInput.dataset.baseMin || "0") > 0;
+            askConfirm(
+              "Балансът по картата не стига!\n\n" +
+                `От картата: ${data.card_amount.toFixed(2)} €\n` +
+                `Вземете в брой: ${data.cash_amount.toFixed(2)} €\n\n` +
+                (adding ? "Да се добавят ли минутите?" : "Да започне ли сесията?"),
+              adding ? "Да, добави" : "Да, старт",
+              paymentForm
+            );
+          } else {
+            paymentForm.submit(); // skips this listener
+          }
+        } catch (err) {
+          showScanError("Балансът по картата не може да бъде проверен. Нищо не е стартирано - опитайте отново.");
+        } finally {
+          checkingBalance = false;
+        }
+      });
+    }
+
     paymentCardResults.addEventListener("change", () => {
-      const opt = paymentCardResults.selectedOptions[0];
-      if (opt && opt.value) selectCard(opt);
+      selectCardOption(paymentCardResults.selectedOptions[0]);
     });
 
     paymentCardAmountInput.addEventListener("input", (evt) => {
@@ -906,8 +1036,8 @@
     });
 
     // Submit exactly what was quoted, even if the last quote is still on its way.
-    if (paymentCardAmountInput.form) {
-      paymentCardAmountInput.form.addEventListener("formdata", (evt) => {
+    if (paymentForm) {
+      paymentForm.addEventListener("formdata", (evt) => {
         evt.formData.set("card_amount", requestedCardAmount());
       });
     }
