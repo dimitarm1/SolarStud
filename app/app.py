@@ -88,6 +88,16 @@ def _inject_current_user():
     return {"current_user": getattr(g, "current_user", None)}
 
 
+@app.context_processor
+def _inject_card_mode():
+    mode = models.get_card_mode()
+    return {
+        "card_mode": mode,
+        "use_barcode_cards": mode != "chip",
+        "use_chip_cards": mode != "barcode",
+    }
+
+
 @app.errorhandler(403)
 def _forbidden(exc):
     return render_template("403.html", version=VERSION, server_time=datetime.now().strftime("%H:%M:%S")), 403
@@ -352,6 +362,7 @@ def studio():
         nav_items=NAV_ITEMS,
         bottom_buttons=BOTTOM_BUTTONS,
         server_time=datetime.now().strftime("%H:%M:%S"),
+        card_modes=models.CARD_MODES,
         bed_count=models.get_bed_count(),
         bed_count_min=models.MIN_BEDS,
         bed_count_max=models.MAX_BEDS,
@@ -379,6 +390,16 @@ def studio_set_bed_count():
     current = models.get_bed_count()
     count = request.form.get("bed_count", type=int, default=current)
     models.set_bed_count(count)
+    return redirect(url_for("studio"))
+
+
+@app.route("/studio/card-mode", methods=["POST"])
+@auth.admin_required
+def studio_set_card_mode():
+    try:
+        models.set_card_mode(request.form.get("card_mode", ""))
+    except ValueError:
+        abort(400)
     return redirect(url_for("studio"))
 
 

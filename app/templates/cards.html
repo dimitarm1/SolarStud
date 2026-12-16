@@ -41,6 +41,7 @@
   </div>
   {% endif %}
 
+  {% if use_barcode_cards %}
   <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Издай нова баркод карта</h3>
     <form class="settings-form" method="post" action="{{ url_for('cards_issue') }}">
@@ -141,7 +142,10 @@
   </div>
   {% endif %}
 
-  <div class="settings-panel settings-panel--static" style="margin-top:24px;">
+  {% endif %}
+
+  {% if use_chip_cards %}
+  <div class="settings-panel settings-panel--static" style="margin-top:{{ '24px' if use_barcode_cards else '0' }};">
     <h3 class="settings-panel__title">Чип карта (SLE4442)</h3>
     <p class="settings-hint settings-hint--lead">
       Поставете карта в четеца и натиснете бутона — ако картата е нова, ще можете да я издадете;
@@ -282,6 +286,7 @@
       </button>
     </form>
   </div>
+  {% endif %}
 </section>
 {% endblock %}
 

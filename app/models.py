@@ -597,9 +597,39 @@ def set_chip_psc(text):
     return cleaned
 
 
+# (value, label) in the order offered on the Studio page.
+CARD_MODES = [
+    ("barcode", "Баркод карти"),
+    ("both", "Баркод и чип карти"),
+    ("chip", "Чип карти"),
+]
+
+
+def get_card_mode():
+    """Which kinds of cards the studio works with: "barcode", "both" or
+    "chip". Pages hide whatever belongs to the other kind."""
+    conn = db.get_connection()
+    try:
+        row = conn.execute("SELECT card_mode FROM settings WHERE id = 1").fetchone()
+        return row["card_mode"] if row is not None else "both"
+    finally:
+        conn.close()
+
+
+def set_card_mode(mode):
+    if mode not in dict(CARD_MODES):
+        raise ValueError(f"Unknown card mode {mode!r}")
+    conn = db.get_connection()
+    try:
+        with db.transaction(conn):
+            conn.execute("UPDATE settings SET card_mode = ? WHERE id = 1", (mode,))
+    finally:
+        conn.close()
+
+
 def get_default_card_deposit():
-    """Pre-fills the deposit field when issuing or replacing a barcode
-    card (cards.html, card_detail.html) - what a studio actually charges
+    """Pre-fills the deposit field when issuing or replacing a card, of
+    either kind (cards.html, card_detail.html) - what a studio actually charges
     for a new card is a fixed house policy, not something staff should
     have to remember and re-type by hand every time."""
     conn = db.get_connection()

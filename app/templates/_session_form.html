@@ -49,7 +49,7 @@
 
 <div class="payment-section">
   <p class="payment-section__price-hint">Цена: {{ "%.2f"|format(bed.price_per_min) }} €/мин</p>
-  <label class="field">
+  <label class="field" {{ 'hidden' if not use_barcode_cards }}>
     <span class="field__label">Плащане с баркод карта</span>
     <input type="hidden" name="card_id" id="payment-card-id" value="">
     <input
@@ -60,6 +60,7 @@
       autocomplete="off"
       data-price-per-min="{{ bed.price_per_min }}"
       data-bed-id="{{ bed.id }}"
+      data-enabled="{{ 1 if use_barcode_cards else 0 }}"
     >
     <select class="controller-picker-select payment-card-results" id="payment-card-results" size="6" hidden></select>
   </label>
@@ -96,6 +97,7 @@
     </div>
   </div>
 
+  {% if use_chip_cards %}
   {#- Shown by main.js only while a chip card reader is connected. -#}
   <div id="payment-chip-section" style="margin-top:20px;" hidden
        data-bed-id="{{ bed.id }}" data-price-per-min="{{ bed.price_per_min }}">
@@ -123,6 +125,7 @@
       >
     </div>
   </div>
+  {% endif %}
 
   <div class="payment-section__cash-due" id="payment-cash-due-row" title="Двоен клик – цялата сума в брой">
     <span>Дължимо в брой</span>

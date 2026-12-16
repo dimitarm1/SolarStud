@@ -1029,6 +1029,11 @@
     let scanBusy = false;
 
     async function payWithScannedCard(number) {
+      if (paymentCardSearchInput.dataset.enabled === "0") {
+        scanHandledAt = performance.now();
+        showScanError("Студиото работи само с чип карти. Нищо не е стартирано.");
+        return;
+      }
       scanBusy = true;
       try {
         // Same as typing in the search field: drops a selected card or chip.

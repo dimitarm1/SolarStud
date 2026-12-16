@@ -48,6 +48,30 @@
   {% endif %}
 
   <div class="settings-panel settings-panel--static">
+    <h3 class="settings-panel__title">Начин на работа</h3>
+    <p class="settings-hint settings-hint--lead">
+      С какви карти работи студиото. Настройките и плащанията за другия вид карти се скриват —
+      самите карти и балансите им се запазват и се показват отново, ако промените избора.
+    </p>
+
+    <form class="settings-form" method="post" action="{{ url_for('studio_set_card_mode') }}">
+      <label class="field">
+        <span class="field__label">Видове карти</span>
+        <select class="field__input" name="card_mode">
+          {% for value, label in card_modes %}
+          <option value="{{ value }}" {{ 'selected' if value == card_mode }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <button class="action-btn action-btn--start" type="submit">
+        {{ icon('check', 'action-icon') }}
+        <span>Запази</span>
+      </button>
+    </form>
+  </div>
+
+  <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Настройки на студиото</h3>
     <p class="settings-hint settings-hint--lead">
       Изберете колко солариуми да се показват на страница Солариуми.
@@ -94,10 +118,10 @@
   </div>
 
   <div class="settings-panel settings-panel--static">
-    <h3 class="settings-panel__title">Баркод карти</h3>
+    <h3 class="settings-panel__title">Депозит за карти</h3>
     <p class="settings-hint settings-hint--lead">
-      Сумата, с която автоматично се попълва полето за депозит при издаване или замяна на баркод
-      карта — може да се промени ръчно за всеки конкретен случай.
+      Сумата, с която автоматично се попълва полето за депозит при издаване или замяна на карта —
+      може да се промени ръчно за всеки конкретен случай.
     </p>
 
     <form class="settings-form" method="post" action="{{ url_for('studio_set_default_card_deposit') }}">
@@ -159,6 +183,7 @@
     </form>
   </div>
 
+  {% if use_chip_cards %}
   <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Чип карти (SLE4442)</h3>
     <p class="settings-hint settings-hint--lead">
@@ -263,6 +288,7 @@
       <span id="chip-test-error-text"></span>
     </div>
   </div>
+  {% endif %}
 
   <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Опции за презареждане на карти</h3>
@@ -331,11 +357,12 @@
     </form>
   </div>
 
-  {% if recharge_options %}
+  {#- Chip cards are always charged at the bed's own price. -#}
+  {% if recharge_options and use_barcode_cards %}
   <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Цени по солариуми за опциите</h3>
     <p class="settings-hint settings-hint--lead">
-      Цена на минута за всеки солариум при плащане с карта, заредена чрез съответната опция. Празно поле
+      Цена на минута за всеки солариум при плащане с баркод карта, заредена чрез съответната опция. Празно поле
       означава да се ползва стандартната цена на солариума.
     </p>
 

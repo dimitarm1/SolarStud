@@ -162,7 +162,7 @@
 
       <div class="payment-section">
         <input type="hidden" id="checkout-card-id" value="">
-        <label class="field">
+        <label class="field" {{ 'hidden' if not use_barcode_cards }}>
           <span class="field__label">Плащане с баркод карта</span>
           <input class="field__input" type="text" id="checkout-card-search"
                  placeholder="Сканирай баркод или търси по име, телефон — остави празно за плащане само в брой"
