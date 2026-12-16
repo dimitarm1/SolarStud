@@ -10,6 +10,8 @@ On Windows that window needs Microsoft's WebView2 runtime. Without it
 pywebview silently falls back to the Internet Explorer engine, which can't
 run this app's pages - so in that case Edge or Chrome is opened instead, in
 a window of its own, or failing that the default browser (_open_in_browser).
+The same happens if WebView2 is there but the page never shows up in the
+window (_replace_window_if_blank).
 
 Use `python app.py` instead for development, which keeps Flask's debug
 mode/auto-reload and opens in your own regular browser - the webview
@@ -118,7 +120,7 @@ def _open_in_browser(url, reason):
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
     print(f"\n{reason}\n"
           "Програмата ще се отвори в браузър. За да работи в собствен прозорец, инсталирайте\n"
-          f"WebView2 Runtime (безплатно, от Microsoft): {WEBVIEW2_DOWNLOAD_PAGE}\n", flush=True)
+          f"(или преинсталирайте) WebView2 Runtime (безплатно, от Microsoft): {WEBVIEW2_DOWNLOAD_PAGE}\n", flush=True)
     browser = _find_chromium_browser()
     if browser:
         # A profile of its own makes this a separate browser process, which
@@ -126,15 +128,17 @@ def _open_in_browser(url, reason):
         profile = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SolarStudio" / "browser"
         started = time.monotonic()
         try:
-            subprocess.run([
+            result = subprocess.run([
                 browser, f"--app={url}", f"--user-data-dir={profile}",
                 f"--window-size={WINDOW_WIDTH},{WINDOW_HEIGHT}",
                 "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
             ], check=False)
             if time.monotonic() - started > 5:
                 return
-            # Gone at once: it handed the window over to another process, so
-            # there's nothing to wait for. Keep serving, as below.
+            # Gone at once: either it handed the window over to another process
+            # (nothing to wait for, keep serving as below) or it doesn't work.
+            if result.returncode != 0:
+                webbrowser.open(url)
         except OSError:
             webbrowser.open(url)
     else:
@@ -142,6 +146,22 @@ def _open_in_browser(url, reason):
     print("Затворете този черен прозорец, за да спрете програмата.", flush=True)
     while True:
         time.sleep(3600)
+
+
+PAGE_LOAD_TIMEOUT_SECONDS = 20  # normally it takes a second or two
+
+
+def _replace_window_if_blank(window, page_loaded, window_given_up):
+    """Wait for the first page to load in the app's window. If it doesn't,
+    WebView2 is installed but not working: close the blank window and carry
+    on in a browser. Runs in its own thread and ends the program itself, so
+    it doesn't depend on the window's thread still responding."""
+    if page_loaded.wait(PAGE_LOAD_TIMEOUT_SECONDS):
+        return
+    window_given_up.set()  # closing the window mustn't end the program now
+    threading.Thread(target=window.destroy, daemon=True).start()
+    _open_in_browser(f"http://127.0.0.1:{app.PORT}/", "WebView2 е инсталиран, но не показа страницата.")
+    _on_closed()
 
 
 if __name__ == "__main__":
@@ -166,11 +186,25 @@ if __name__ == "__main__":
         "Solar Studio", url,
         width=WINDOW_WIDTH, height=WINDOW_HEIGHT, min_size=(1000, 650),
     )
-    window.events.closed += _on_closed
+    page_loaded = threading.Event()
+    window_given_up = threading.Event()
+    window.events.loaded += lambda: page_loaded.set()
+    window.events.closed += lambda: None if window_given_up.is_set() else _on_closed()
+    if sys.platform == "win32":
+        threading.Thread(
+            target=_replace_window_if_blank, args=(window, page_loaded, window_given_up), daemon=True
+        ).start()
     try:
         webview.start()
     except Exception as exc:
         if sys.platform != "win32":
             raise
-        _open_in_browser(url, f"Прозорецът на програмата не можа да се отвори ({exc}).")
-        _on_closed()
+        if not window_given_up.is_set():
+            window_given_up.set()
+            page_loaded.set()  # this is the fallback, the thread above needn't bother
+            _open_in_browser(url, f"Прозорецът на програмата не можа да се отвори ({exc}).")
+            _on_closed()
+    # The window is gone but the program isn't: _replace_window_if_blank has
+    # taken over, and ends the program when it's done.
+    while window_given_up.is_set():
+        time.sleep(3600)
