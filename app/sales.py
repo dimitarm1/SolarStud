@@ -136,8 +136,9 @@ def quote_session_payment(bed_id, total_min, card_id=None, requested_card_amount
     to show what a selected card would have left (in money, and converted
     to minutes at this bed) once this session's card portion is deducted.
     With requested_card_amount at its default of 0, "after" is simply the
-    card's current state, which is what a freshly-selected card should show
-    before staff have touched the amount slider at all."""
+    card's current state. "card_amount_max" is the most the card could be
+    charged for this session at its lots' own rates, whatever amount was
+    requested - the upper bound for the form's card-amount slider."""
     conn = db.get_connection()
     try:
         allocations, card_amount, cash_amount = _resolve_session_payment(
@@ -159,6 +160,9 @@ def quote_session_payment(bed_id, total_min, card_id=None, requested_card_amount
                 rate = _bed_rate_for_option(conn, lot["recharge_option_id"], bed_id, flat_price)
                 if rate > 0:
                     remaining_minutes += remaining / rate
+            result["card_amount_max"] = _resolve_session_payment(
+                conn, bed_id, total_min, card_id, _card_balance(conn, card_id)
+            )[1]
             result["card_balance_after"] = round(remaining_balance, 2)
             result["card_minutes_after"] = round(remaining_minutes, 1)
         return result

@@ -662,11 +662,10 @@
   // Session payment: a client card is found by typing part of its number,
   // owner name, or phone (a plain <select> of every active card doesn't
   // scale once a studio has issued hundreds of cards - same reasoning as
-  // the search box on the Cards page). The card-amount slider is bounded
-  // by the selected card's balance (and by what the session could possibly
-  // cost), and a cash-due readout updates locally for instant feedback,
-  // then refines via a server quote (which accounts for per-recharge-option
-  // bed rates the client has no way to compute on its own).
+  // the search box on the Cards page). With a card selected, the amount
+  // slider, its maximum and the cash due all come from a server quote: the
+  // card is charged at its recharge options' own per-bed rates, which the
+  // bed's flat price here can't predict.
   // Minutes the payment covers: the whole session when starting, but only
   // the minutes above what's already paid when adding to a session in
   // preparation (data-base-min, see _session_form.html).
@@ -745,16 +744,31 @@
     let cardAtMax = true;
     let searchTimer = null;
     let quoteTimer = null;
+    let quoteSeq = 0; // drops replies overtaken by a newer change
+    let applyingQuote = false;
     const paymentCardAmountValue = document.getElementById("card-amount-value");
     const paymentCashDueRow = document.getElementById("payment-cash-due-row");
 
     const totalMin = () => billableMin(sessionLengthInput);
 
     function updateCashDueLocally() {
-      const flatTotal = totalMin() * pricePerMin;
-      const cardAmount = parseFloat(paymentCardAmountInput.value || "0");
-      const cash = Math.max(0, flatTotal - cardAmount);
-      paymentCashDue.textContent = `${cash.toFixed(2)} €`;
+      if (paymentCardIdInput.value) return; // only the server knows the card's rates
+      paymentCashDue.textContent = `${(totalMin() * pricePerMin).toFixed(2)} €`;
+    }
+
+    // At the maximum, ask for the whole balance and let the server cap it at
+    // what the session costs at the card's own rates.
+    function requestedCardAmount() {
+      if (!paymentCardIdInput.value) return "0";
+      return cardAtMax ? String(selectedBalance) : paymentCardAmountInput.value || "0";
+    }
+
+    function showCardAmount(amount, max) {
+      applyingQuote = true;
+      paymentCardAmountInput.max = max.toFixed(2);
+      paymentCardAmountInput.value = amount.toFixed(2);
+      paymentCardAmountInput.dispatchEvent(new Event("input")); // label + fill
+      applyingQuote = false;
     }
 
     function renderCardBalanceInfo(data) {
@@ -774,29 +788,23 @@
         bed_id: bedId,
         total_min: totalMin(),
         card_id: cardId || "",
-        card_amount: cardId ? paymentCardAmountInput.value || "0" : "0",
+        card_amount: requestedCardAmount(),
       });
+      const seq = ++quoteSeq;
       clearTimeout(quoteTimer);
       quoteTimer = setTimeout(async () => {
         try {
           const res = await fetch(`/api/sessions/quote?${params.toString()}`);
           if (!res.ok) return;
           const data = await res.json();
+          if (seq !== quoteSeq || paymentCardIdInput.value !== cardId) return;
+          if (cardId) showCardAmount(data.card_amount, data.card_amount_max);
           paymentCashDue.textContent = `${data.cash_amount.toFixed(2)} €`;
           renderCardBalanceInfo(data);
         } catch (err) {
-          // leave the local estimate in place on a transient network hiccup
+          // leave the last shown amounts in place on a transient network hiccup
         }
       }, 150);
-    }
-
-    function updateCardAmountBounds() {
-      const max = Math.max(0, Math.min(selectedBalance, totalMin() * pricePerMin));
-      paymentCardAmountInput.max = max.toFixed(2);
-      if (cardAtMax || parseFloat(paymentCardAmountInput.value) > max) {
-        paymentCardAmountInput.value = max.toFixed(2);
-      }
-      paymentCardAmountInput.dispatchEvent(new Event("input"));
     }
 
     function setCardAmount(toMax) {
@@ -810,9 +818,8 @@
       paymentCardIdInput.value = "";
       selectedBalance = 0;
       paymentCardAmountField.hidden = true;
-      paymentCardAmountInput.value = 0;
+      showCardAmount(0, 0);
       paymentCardBalanceInfo.hidden = true;
-      updateCardAmountBounds();
       updateCashDueLocally();
       fetchQuote();
     }
@@ -824,8 +831,6 @@
       paymentCardResults.hidden = true;
       paymentCardAmountField.hidden = false;
       cardAtMax = true;
-      updateCardAmountBounds();
-      updateCashDueLocally();
       fetchQuote();
     }
 
@@ -891,14 +896,21 @@
     });
 
     paymentCardAmountInput.addEventListener("input", (evt) => {
+      if (applyingQuote) return;
       // Only a real drag/keypress changes the preference - programmatic
       // updates (synthetic events) already set cardAtMax themselves.
       if (evt.isTrusted) {
         cardAtMax = parseFloat(paymentCardAmountInput.value) >= parseFloat(paymentCardAmountInput.max);
       }
-      updateCashDueLocally();
       fetchQuote();
     });
+
+    // Submit exactly what was quoted, even if the last quote is still on its way.
+    if (paymentCardAmountInput.form) {
+      paymentCardAmountInput.form.addEventListener("formdata", (evt) => {
+        evt.formData.set("card_amount", requestedCardAmount());
+      });
+    }
 
     if (paymentCardAmountValue) {
       paymentCardAmountValue.addEventListener("dblclick", () => setCardAmount(true));
@@ -915,7 +927,6 @@
 
     if (sessionLengthInput) {
       sessionLengthInput.addEventListener("input", () => {
-        updateCardAmountBounds();
         updateCashDueLocally();
         fetchQuote();
       });
