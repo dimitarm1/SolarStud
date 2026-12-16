@@ -78,6 +78,11 @@ def _require_login():
     return None
 
 
+def _current_username():
+    user = getattr(g, "current_user", None)
+    return user["username"] if user is not None else None
+
+
 @app.context_processor
 def _inject_current_user():
     return {"current_user": getattr(g, "current_user", None)}
@@ -591,7 +596,7 @@ def cosmetics_update_product(product_id):
 @app.route("/cosmetics/products/<int:product_id>/restock", methods=["POST"])
 @auth.admin_required
 def cosmetics_restock_product(product_id):
-    sales.restock_product(product_id, request.form.get("add_qty", type=int, default=0))
+    sales.restock_product(product_id, request.form.get("add_qty", type=int, default=0), _current_username())
     return redirect(url_for("cosmetics_page"))
 
 
@@ -603,6 +608,7 @@ def cosmetics_adjust_stock(product_id):
             product_id,
             new_stock_qty=request.form.get("new_stock_qty", type=int, default=0),
             reason=request.form.get("reason", ""),
+            username=_current_username(),
         )
     except sales.PaymentError as exc:
         return redirect(url_for("cosmetics_page", error=str(exc)))
@@ -889,7 +895,7 @@ _HISTORY_KIND_LABELS = {
     "card_deposit_charge": "Депозит",
     "card_deposit_refund": "Връщане на депозит",
     "card_balance_forfeit": "Анулиран баланс",
-    "stock_adjustment": "Корекция на наличност",
+    "stock_adjustment": "Наличност",  # deliveries and corrections
     "chip_card_cleared": "Нулиране на картата",
     "card_deleted": "Изтрита карта",
     "card_replaced": "Замяна на карта",

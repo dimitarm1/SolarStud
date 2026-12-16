@@ -1563,6 +1563,31 @@
       });
     }
 
+    // Restocking or editing a row reloads the page - come back to the same
+    // place in the list, with the same search, instead of to the top.
+    // "formdata" fires only when a form is really being sent, so cancelling
+    // the remove confirmation leaves nothing behind.
+    const placeKey = `list-place:${cfg.listId}`;
+    const contentEl = document.querySelector(".content");
+    productListEl.addEventListener("formdata", () => {
+      sessionStorage.setItem(placeKey, JSON.stringify({
+        search: productSearchInput ? productSearchInput.value : "",
+        list: productListEl.scrollTop,
+        page: contentEl.scrollTop,
+      }));
+    });
+    const savedPlace = JSON.parse(sessionStorage.getItem(placeKey) || "null");
+    sessionStorage.removeItem(placeKey);
+    if (savedPlace) {
+      if (productSearchInput && savedPlace.search) {
+        productSearchInput.value = savedPlace.search;
+        productSearchInput.dispatchEvent(new Event("input"));
+      }
+      productListEl.scrollTop = savedPlace.list;
+      // An error is shown at the top of the page, so stay there to see it.
+      if (!document.querySelector(".hw-error-banner")) contentEl.scrollTop = savedPlace.page;
+    }
+
     // Card payment - the same type-to-search picker as the session-start
     // page (see above), reused as-is via the generic /api/cards/search endpoint.
     function clearCardSelection() {

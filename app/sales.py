@@ -1121,30 +1121,45 @@ def set_product_active(product_id, active):
         conn.close()
 
 
-def restock_product(product_id, add_qty):
-    """Inventory replenishment (a new delivery arrived) - deliberately not
-    written to sales_log, which is an income/outcome ledger, not a stock
-    ledger, and a routine delivery needs no explanation. A downward
-    correction is a different thing entirely - see adjust_stock."""
+def _by_user_note(username):
+    """Who made a stock change, for the end of its protocol description
+    (nothing while no user accounts exist)."""
+    return f", потребител: {username}" if username else ""
+
+
+def restock_product(product_id, add_qty, username=None):
+    """Inventory replenishment (a new delivery arrived). Written to the
+    protocol as a zero-money entry with the before/after counts and who did
+    it, so stock added by mistake can be traced. Correcting a count, up or
+    down, is a different thing - see adjust_stock."""
     add_qty = int(add_qty)
     if add_qty <= 0:
         return
     conn = db.get_connection()
     try:
         with db.transaction(conn):
+            product = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+            if product is None:
+                return
+            old_qty = product["stock_qty"]
             conn.execute("UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?", (add_qty, product_id))
+            record_sale(
+                conn, "stock_adjustment",
+                f"Доставка: {product['name']} {old_qty} → {old_qty + add_qty} бр. (+{add_qty})"
+                + _by_user_note(username),
+                qty=add_qty, product_id=product_id,
+            )
     finally:
         conn.close()
 
 
-def adjust_stock(product_id, new_stock_qty, reason=""):
+def adjust_stock(product_id, new_stock_qty, reason="", username=None):
     """Correct a product's stock to a specific counted value - e.g. after a
     physical inventory finds less on the shelf than the system expects
     (shrinkage, breakage, a past counting error). Unlike restock_product
-    this can move stock down as well as up, and unlike a routine delivery
-    it's not self-explanatory, so it IS written to sales_log (as a
-    zero-money entry carrying the before/after counts and whatever reason
-    staff gave) so a manager reviewing the daily protocol can see exactly
+    this can move stock down as well as up. It's written to sales_log (as a
+    zero-money entry carrying the before/after counts, whatever reason
+    staff gave and who did it) so a manager reviewing the daily protocol can see exactly
     when and why a correction was made, not just that stock changed."""
     new_stock_qty = max(0, int(new_stock_qty))
     reason = (reason or "").strip()
@@ -1162,6 +1177,7 @@ def adjust_stock(product_id, new_stock_qty, reason=""):
             description = f"Корекция на наличност: {product['name']} {old_qty} → {new_stock_qty} бр."
             if reason:
                 description += f" ({reason})"
+            description += _by_user_note(username)
             record_sale(conn, "stock_adjustment", description, qty=delta, product_id=product_id)
     finally:
         conn.close()
