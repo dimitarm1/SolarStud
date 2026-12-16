@@ -839,6 +839,7 @@ def card_detail(card_id):
         bottom_buttons=BOTTOM_BUTTONS,
         server_time=datetime.now().strftime("%H:%M:%S"),
         card=card,
+        card_minutes=sales.card_minutes_by_bed(card_id),
         recharge_options=sales.list_recharge_options(),
         default_card_deposit=models.get_default_card_deposit(),
         error=request.args.get("error"),

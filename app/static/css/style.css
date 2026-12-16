@@ -309,6 +309,64 @@ body {
   outline-offset: 2px;
 }
 
+/* Card page: balance, recharge and what's left in minutes per bed */
+.card-summary__top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.card-summary__top .card-balance-large { margin: 4px 0 0; }
+
+.card-summary__recharge {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex: 1;
+  max-width: 620px;
+}
+
+.card-summary__recharge .field { flex: 1; min-width: 0; margin: 0; }
+.card-summary__recharge .action-btn { width: auto; flex-shrink: 0; }
+
+.card-minutes th,
+.card-minutes td { padding: 7px 8px; }
+
+.card-minutes th:nth-child(n + 2),
+.card-minutes td:nth-child(n + 2) {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-minutes thead th:nth-child(n + 3) {
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: none;
+}
+
+.card-minutes small { color: var(--text-dim); font-size: 11px; }
+.card-minutes td:nth-child(n + 3) small { display: block; }
+
+.card-minutes__total td {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.card-summary__history { margin-top: 12px; }
+
+.card-summary__history summary {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
 /* Right-click menu of a bed card */
 .bed-menu {
   position: fixed;

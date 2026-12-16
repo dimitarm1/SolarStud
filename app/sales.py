@@ -391,6 +391,38 @@ def get_card(card_id):
         conn.close()
 
 
+def card_minutes_by_bed(card_id):
+    """What a card's balance is worth in minutes on every bed: each recharge
+    that still has money left is converted at its own price for that bed (or
+    the bed's flat price), the way session payments charge it.
+
+    Returns {"beds": [{"number", "minutes"}], "lots": [{"name", "created_at",
+    "remaining_amount", "beds": [{"price", "minutes"}]}]}, beds in display
+    order. minutes is None where no price is set, as money can't be turned
+    into minutes there; a bed's total then covers only the priced lots."""
+    conn = db.get_connection()
+    try:
+        beds = conn.execute("SELECT id, number, price_per_min FROM beds ORDER BY sort_order").fetchall()
+        names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM recharge_options")}
+        lots = []
+        for lot in _card_lots_fifo(conn, card_id):
+            cells = []
+            for bed in beds:
+                price = _bed_rate_for_option(conn, lot["recharge_option_id"], bed["id"], bed["price_per_min"])
+                cells.append({"price": price, "minutes": lot["remaining_amount"] / price if price > 0 else None})
+            lots.append({
+                "name": names.get(lot["recharge_option_id"]), "created_at": lot["created_at"],
+                "remaining_amount": lot["remaining_amount"], "beds": cells,
+            })
+        totals = []
+        for i, bed in enumerate(beds):
+            known = [lot["beds"][i]["minutes"] for lot in lots if lot["beds"][i]["minutes"] is not None]
+            totals.append({"number": bed["number"], "minutes": sum(known) if known else None})
+        return {"beds": totals, "lots": lots}
+    finally:
+        conn.close()
+
+
 def find_card_by_number(card_number):
     card_number = (card_number or "").strip()
     if not card_number:

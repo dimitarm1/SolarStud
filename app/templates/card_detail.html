@@ -45,28 +45,92 @@
     · Депозит: {{ "%.2f"|format(card.deposit_amount) }} €
   </p>
 
-  <div class="status-panel">
-    <span class="status-badge status-badge--idle">Текущ баланс</span>
-    <p class="card-balance-large">{{ "%.2f"|format(card.balance) }} €</p>
+  {% macro minutes(value) -%}
+  {% if value is none %}—{% else %}{{ ("%.1f"|format(value)).removesuffix(".0") }}{% endif %}
+  {%- endmacro %}
+  <div class="status-panel card-summary">
+    <div class="card-summary__top">
+      <div>
+        <span class="field__label">Текущ баланс</span>
+        <p class="card-balance-large">{{ "%.2f"|format(card.balance) }} €</p>
+      </div>
+      {% if card.status == 'active' %}
+      {% if recharge_options %}
+      <form class="card-summary__recharge" method="post" action="{{ url_for('card_recharge', card_id=card.id) }}">
+        <label class="field">
+          <span class="field__label">Опция за презареждане</span>
+          <select class="field__input" name="recharge_option_id" required>
+            {% for option in recharge_options %}
+            <option value="{{ option.id }}">{{ option.name }} ({{ option.virtual_amount }} € за {{ option.cash_price }} €)</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('card', 'action-icon') }}
+          <span>Презареди</span>
+        </button>
+      </form>
+      {% else %}
+      <p class="settings-hint">Няма активни опции за презареждане. Добавете ги в страница Студио.</p>
+      {% endif %}
+      {% endif %}
+    </div>
 
-    {% if card.lots %}
+    {% if card_minutes.lots %}
     <div class="data-table-wrap">
-      <table class="data-table">
+      <table class="data-table card-minutes">
         <thead>
-          <tr><th>Опция</th><th>Заредено</th><th>Остатък</th><th>Дата</th></tr>
+          <tr>
+            <th>Остатък в минути</th>
+            <th>Сума</th>
+            {% for bed in card_minutes.beds %}<th title="{{ bed.number }}">{{ bed.number }}</th>{% endfor %}
+          </tr>
         </thead>
         <tbody>
-          {% for lot in card.lots %}
+          <tr class="card-minutes__total">
+            <td>Общо</td>
+            <td>{{ "%.2f"|format(card.balance) }} €</td>
+            {% for bed in card_minutes.beds %}
+            <td {% if bed.minutes is none %}title="Няма зададена цена за този солариум"{% endif %}>{{ minutes(bed.minutes) }}</td>
+            {% endfor %}
+          </tr>
+          {% for lot in card_minutes.lots %}
           <tr>
-            <td>{{ lot.recharge_option_name or "—" }}</td>
-            <td>{{ "%.2f"|format(lot.virtual_amount) }} €</td>
+            <td>{{ lot.name or "—" }} <small>{{ lot.created_at[8:10] }}.{{ lot.created_at[5:7] }}.{{ lot.created_at[:4] }}</small></td>
             <td>{{ "%.2f"|format(lot.remaining_amount) }} €</td>
-            <td>{{ lot.created_at }}</td>
+            {% for cell in lot.beds %}
+            <td {% if cell.minutes is none %}title="Няма зададена цена за този солариум"{% endif %}>
+              {{- minutes(cell.minutes) }}{% if cell.minutes is not none %}<small>{{ "%.2f"|format(cell.price) }} €/мин</small>{% endif -%}
+            </td>
+            {% endfor %}
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+    {% endif %}
+
+    {% if card.lots %}
+    <details class="card-summary__history">
+      <summary>Всички презареждания ({{ card.lots|length }})</summary>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Опция</th><th>Заредено</th><th>Остатък</th><th>Дата</th></tr>
+          </thead>
+          <tbody>
+            {% for lot in card.lots|reverse %}
+            <tr>
+              <td>{{ lot.recharge_option_name or "—" }}</td>
+              <td>{{ "%.2f"|format(lot.virtual_amount) }} €</td>
+              <td>{{ "%.2f"|format(lot.remaining_amount) }} €</td>
+              <td>{{ lot.created_at.replace("T", " ") }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
     {% endif %}
   </div>
 
@@ -123,24 +187,6 @@
   </div>
 
   {% if card.status == 'active' %}
-  <div class="settings-panel">
-    <h3 class="settings-panel__title">Презареди картата</h3>
-    <form class="settings-form" method="post" action="{{ url_for('card_recharge', card_id=card.id) }}">
-      <label class="field">
-        <span class="field__label">Опция за презареждане</span>
-        <select class="field__input" name="recharge_option_id" required>
-          {% for option in recharge_options %}
-          <option value="{{ option.id }}">{{ option.name }} ({{ option.virtual_amount }} € за {{ option.cash_price }} €)</option>
-          {% endfor %}
-        </select>
-      </label>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('card', 'action-icon') }}
-        <span>Презареди</span>
-      </button>
-    </form>
-  </div>
-
   <div class="settings-panel">
     <h3 class="settings-panel__title">{{ "Замени картата" if card.card_number else "Издай физическа карта" }}</h3>
     <p class="settings-hint settings-hint--lead">
