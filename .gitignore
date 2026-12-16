@@ -6,3 +6,7 @@ venv/
 # Runtime SQLite database, its backups, and uploaded bed photos
 # (app/app.py: bed_photo_upload) - all under db.DATA_DIR
 data/
+
+# PyInstaller output (build_exe.bat, build_exe_wine.sh)
+app/build/
+app/dist/
