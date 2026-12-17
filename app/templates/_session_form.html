@@ -25,11 +25,7 @@
     <div class="time-dial__face" id="session-length-dial" tabindex="0" role="slider"
          aria-label="{{ sf_label }}" aria-valuemin="{{ sf_min }}" aria-valuemax="{{ sf_max }}"></div>
     <div class="time-dial__side">
-      <div class="time-dial__readout">
-        <span class="time-dial__value" id="session-length-value">{{ sf_default }} мин</span>
-        <button class="time-dial__step" type="button" data-step="-1" aria-label="Една минута по-малко">−</button>
-        <button class="time-dial__step" type="button" data-step="1" aria-label="Една минута повече">+</button>
-      </div>
+      {% set hint_lines %}
       <p class="time-dial__hint-line">Цена: {{ "%.2f"|format(bed.price_per_min) }} €/мин</p>
       {% if sf_base %}
       <p class="time-dial__hint-line" id="session-extra-info">
@@ -43,6 +39,27 @@
         {% if bed.cool_min %}{{ bed.cool_min }} мин охлаждане{% endif %}
         се добавят автоматично.
       </p>
+      {% endif %}
+      {% endset %}
+      {% if sf_compact %}
+      {#- The value already shows in the extend panel's own header (next to
+          the close button), so showing the stepper buttons' row here too
+          would just repeat it - only the buttons earn a spot, next to the
+          hint text they affect. -#}
+      <div class="time-dial__hints-row">
+        <div class="time-dial__hints">{{ hint_lines|safe }}</div>
+        <div class="time-dial__readout time-dial__readout--compact">
+          <button class="time-dial__step" type="button" data-step="-1" aria-label="Една минута по-малко">−</button>
+          <button class="time-dial__step" type="button" data-step="1" aria-label="Една минута повече">+</button>
+        </div>
+      </div>
+      {% else %}
+      <div class="time-dial__readout">
+        <span class="time-dial__value" id="session-length-value">{{ sf_default }} мин</span>
+        <button class="time-dial__step" type="button" data-step="-1" aria-label="Една минута по-малко">−</button>
+        <button class="time-dial__step" type="button" data-step="1" aria-label="Една минута повече">+</button>
+      </div>
+      {{ hint_lines|safe }}
       {% endif %}
 
       <div class="payment-section">

@@ -130,10 +130,18 @@
       </div>
       {% if can_extend %}
       <div class="status-panel extend-panel" id="extend-panel" hidden>
-        <h3 class="settings-panel__title">Добави минути</h3>
+        <div class="extend-panel__header">
+          <h3 class="settings-panel__title">Добави минути</h3>
+          <span class="time-dial__value" id="session-length-value">{{ bed.active_min_session + 1 }} мин</span>
+          <button class="settings-toggle" type="button" id="extend-cancel">
+            {{ icon('close', 'settings-toggle-icon') }}
+            <span>Затвори</span>
+          </button>
+        </div>
         <form class="action-form" method="post" action="{{ url_for('extend_bed', bed_id=bed.id) }}">
           {% with sf_min=bed.active_min_session + 1, sf_max=session_max, sf_default=bed.active_min_session + 1,
-                  sf_base=bed.active_min_session, sf_label="Ново време за сесията", sf_submit="Добави минутите" %}
+                  sf_base=bed.active_min_session, sf_label="Ново време за сесията", sf_submit="Добави минутите",
+                  sf_compact=True %}
           {% include "_session_form.html" %}
           {% endwith %}
         </form>

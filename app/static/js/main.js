@@ -447,6 +447,7 @@
           const node = document.getElementById(id);
           if (node) node.hidden = true;
         });
+        el.classList.remove("status-panel--extending");
       }
     }
 
@@ -1049,18 +1050,30 @@
 
   const extendToggle = document.getElementById("extend-toggle");
   const extendPanel = document.getElementById("extend-panel");
+  const extendCancel = document.getElementById("extend-cancel");
   if (extendToggle && extendPanel) {
-    extendToggle.addEventListener("click", () => {
-      const willOpen = extendPanel.hidden;
-      extendPanel.hidden = !willOpen;
-      extendToggle.setAttribute("aria-expanded", String(willOpen));
-      if (willOpen) {
+    // While adding minutes, the start/stop controls (and everything else
+    // in the status panel that isn't the live progress) just repeat info
+    // the extend panel already shows (current time, price...) or doesn't
+    // apply (stopping) - collapsing it to the progress indicator alone
+    // removes the clutter. The toggle itself is part of that clutter once
+    // open (it would just read "+ Добави минути" while already doing
+    // exactly that), so it hides too - closing instead happens from the
+    // extend panel's own header button.
+    const statusPanel = extendToggle.closest(".status-panel");
+    function setExtendOpen(open) {
+      extendPanel.hidden = !open;
+      extendToggle.setAttribute("aria-expanded", String(open));
+      if (statusPanel) statusPanel.classList.toggle("status-panel--extending", open);
+      if (open) {
         sessionDial?.focus({ preventScroll: true });
         extendPanel.scrollIntoView({ block: "end" }); // all of it, down to the button
       }
-    });
+    }
+    extendToggle.addEventListener("click", () => setExtendOpen(extendPanel.hidden));
+    extendCancel?.addEventListener("click", () => setExtendOpen(false));
     // "Добави минути" in the main screen's right-click menu
-    if (window.location.hash === "#extend") extendToggle.click();
+    if (window.location.hash === "#extend") setExtendOpen(true);
   }
   const extraMinEl = document.getElementById("session-extra-min");
   const extendLengthInput = document.getElementById("session-length");

@@ -352,7 +352,7 @@ body {
 .detail-info .status-panel .slider-field:has(> .time-dial) { margin-bottom: 0; }
 
 .time-dial__face {
-  flex: 0 0 clamp(170px, 36%, 225px);
+  flex: 0 0 clamp(170px, 36%, 205px);
   border-radius: var(--radius-sm);
   outline: none;
 }
@@ -438,6 +438,21 @@ body {
 }
 
 .time-dial__hint-line + .time-dial__hint-line { margin-top: 2px; }
+
+/* Compact layout (extend panel): the value already sits in the panel's
+   own header, so this row only needs to pair the hint text with the
+   stepper buttons that change it, side by side instead of stacked. */
+.time-dial__hints-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.time-dial__hints { flex: 1; min-width: 0; }
+.time-dial__hints .time-dial__hint-line:first-child { margin-top: 0; }
+
+.time-dial__readout--compact { flex: 0 0 auto; }
 
 .time-dial .payment-section { margin: 16px 0 14px; }
 .time-dial .payment-section .field { margin-bottom: 12px; }
@@ -886,6 +901,11 @@ body {
      means it always looks right regardless of how tall the box ends
      up being. */
   min-height: 320px;
+  /* .bed-illustration's own 8px top/bottom margin is meant for it sitting
+     inside a card of its own (the index page's bed grid) - here it's a
+     grid cell stretched to match the status/extend panels beside it, so
+     that margin only made it start lower and end higher than them. */
+  margin: 0;
   border-radius: var(--radius-md);
 }
 
@@ -1057,10 +1077,59 @@ body {
   background: rgba(232, 179, 78, 0.16);
 }
 
-.extend-panel { margin-top: 16px; }
+.extend-panel { margin-top: 10px; }
 
 .status-panel .bed-remaining { margin-top: 4px; }
 .status-panel .progress-track { margin-bottom: 20px; }
+
+/* While adding minutes, the extend panel below already repeats the
+   session's identity/time/payment info in its own words, and already has
+   its own close button (.extend-panel__header) - showing "+ Добави
+   минути" here too, while already doing exactly that, is pointless. All
+   that's left worth keeping is the live progress. */
+.status-panel--extending .bed-title,
+.status-panel--extending .status-badge,
+.status-panel--extending #extend-toggle,
+.status-panel--extending #main-time-line,
+.status-panel--extending .payment-section__paid-line,
+.status-panel--extending .action-row,
+.status-panel--extending #stop-hint {
+  display: none;
+}
+
+.status-panel--extending {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.status-panel--extending .bed-remaining {
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+
+.status-panel--extending .progress-track {
+  margin-bottom: 0;
+}
+
+.extend-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.extend-panel__header .settings-panel__title {
+  margin-bottom: 0;
+}
+
+.extend-panel__header .time-dial__value {
+  flex: 0 0 auto;
+}
+
+/* .settings-hint's own -6px top margin assumes it follows a field/form
+   with its own bottom spacing to cancel out - .action-row has none, so
+   that negative margin pulled this hint up into the buttons instead. */
+#stop-hint { margin-top: 14px; }
 
 .action-form {
   margin: 0;
