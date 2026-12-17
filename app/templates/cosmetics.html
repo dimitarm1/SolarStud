@@ -111,7 +111,7 @@
                 <input class="field__input js-barcode-field" type="text" name="barcode"
                        value="{{ product.barcode or '' }}" placeholder="Сканирайте баркода">
               </label>
-              <button class="action-btn" type="submit" style="width:auto;">
+              <button class="action-btn" type="submit">
                 {{ icon('check', 'action-icon') }}
                 <span>Запази</span>
               </button>
@@ -126,7 +126,7 @@
                 <span class="field__label">Причина (по избор)</span>
                 <input class="field__input" type="text" name="reason" placeholder="напр. липса при инвентаризация">
               </label>
-              <button class="action-btn" type="submit" style="width:auto;">
+              <button class="action-btn" type="submit">
                 {{ icon('check', 'action-icon') }}
                 <span>Запази корекцията</span>
               </button>
@@ -139,7 +139,7 @@
             <form class="product-adjust-form__section" method="post"
                   action="{{ url_for('cosmetics_retire_product', product_id=product.id) }}"
                   data-confirm="{{ remove_text }}" data-confirm-yes="Да, премахни">
-              <button class="action-btn action-btn--stop" type="submit" style="width:auto;">
+              <button class="action-btn action-btn--stop" type="submit">
                 {{ icon('close', 'action-icon') }}
                 <span>Премахни продукта</span>
               </button>
@@ -188,7 +188,7 @@
         </div>
       </div>
 
-      <button class="action-btn action-btn--start" type="button" id="checkout-submit-btn" disabled>
+      <button class="action-btn action-btn--start action-btn--block" type="button" id="checkout-submit-btn" disabled>
         {{ icon('check', 'action-icon') }}
         <span>Финализирай продажбата</span>
       </button>

@@ -86,7 +86,7 @@
       <input class="field__input" type="text" name="q" value="{{ search }}"
              placeholder="Сканирай баркод или търси по име, телефон…">
     </label>
-    <button class="action-btn" type="submit" style="width:auto;">
+    <button class="action-btn" type="submit">
       {{ icon('scan', 'action-icon') }}
       <span>Търси</span>
     </button>
@@ -152,7 +152,7 @@
       ако вече е издадена, ще можете да я презаредите. Настройката на четеца е в страница Студио.
     </p>
 
-    <button class="action-btn" type="button" id="chip-card-read-btn" style="width:auto;"
+    <button class="action-btn" type="button" id="chip-card-read-btn"
             data-auto-refresh="{{ 'true' if chip_refresh else 'false' }}">
       {{ icon('scan', 'action-icon') }}
       <span>Прочети чип карта</span>
@@ -173,7 +173,7 @@
       </table>
     </div>
 
-    <a id="chip-print-history-link" class="action-btn" style="width:auto; margin-top:14px;" hidden
+    <a id="chip-print-history-link" class="action-btn" style="margin-top:14px;" hidden
        target="_blank" rel="noopener">
       {{ icon('protocol', 'action-icon') }}
       <span>Печат на история</span>
@@ -250,7 +250,7 @@
         <textarea class="field__input" name="note" rows="2"
                   placeholder="Напр. специални предпочитания, забравена дреха…"></textarea>
       </label>
-      <button class="action-btn" type="submit" style="width:auto;">
+      <button class="action-btn" type="submit">
         {{ icon('check', 'action-icon') }}
         <span>Запази данните</span>
       </button>
@@ -284,7 +284,7 @@
           <input class="field__input" type="number" step="1" min="0" max="255" name="studio_number" required>
         </label>
       </div>
-      <button class="action-btn" type="submit" style="width:auto;" formtarget="_blank">
+      <button class="action-btn" type="submit" formtarget="_blank">
         {{ icon('protocol', 'action-icon') }}
         <span>Печат на история</span>
       </button>

@@ -1291,11 +1291,10 @@ body {
 }
 
 .action-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  width: 100%;
   padding: 13px 18px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--gold-soft);
@@ -1309,6 +1308,13 @@ body {
 
 .action-btn:hover { background: #1e3444; }
 .action-btn:active { transform: scale(0.98); }
+
+/* The few places a full-width button actually earns its size: the one
+   primary action of a narrow, focused panel (start a session, finalize
+   a basket, log in) - everywhere else (most buttons; see action-btn's
+   own default above) sizes to its own label/icon instead of stretching
+   to match whatever wide panel it happens to sit in. */
+.action-btn--block { display: flex; width: 100%; }
 
 .action-icon { width: 17px; height: 17px; color: var(--gold); }
 
@@ -1378,6 +1384,7 @@ body {
 .settings-panel {
   margin-top: 24px;
   padding: 22px;
+  max-width: 640px;
   background: linear-gradient(180deg, var(--surface) 0%, #101c27 100%);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -1385,6 +1392,13 @@ body {
 
 .settings-panel--static {
   margin-top: 0;
+}
+
+/* Panels built around a data table (several columns, one row per record)
+   need more room than a plain settings form - the table's own overflow-x
+   scroll is a fallback for very large counts, not the normal case. */
+.settings-panel--wide {
+  max-width: 960px;
 }
 
 .settings-panel__title {
@@ -1597,6 +1611,10 @@ body {
 .data-table input.field__input {
   padding: 8px 10px;
   font-size: 13px;
+}
+
+.price-matrix-wrap {
+  overflow-x: auto;
 }
 
 .price-matrix th,

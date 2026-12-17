@@ -35,7 +35,7 @@
   </div>
   {% endif %}
 
-  <div class="settings-panel settings-panel--static">
+  <div class="settings-panel settings-panel--static settings-panel--wide">
     <h3 class="settings-panel__title">Клиенти</h3>
     <p class="settings-hint settings-hint--lead">
       Общ списък на клиентите с баркод и чип карти, с имейл, рожден ден и бележка. Последно
@@ -49,14 +49,14 @@
           <input class="field__input" type="date" name="min_last_visit" value="{{ min_last_visit }}">
         </label>
       </div>
-      <button class="action-btn" type="submit" style="width:auto;">
+      <button class="action-btn" type="submit">
         {{ icon('scan', 'action-icon') }}
         <span>Филтрирай</span>
       </button>
       {% if min_last_visit %}
       <a class="back-link" href="{{ url_for('clients_page') }}">Изчисти филтъра</a>
       {% endif %}
-      <a class="action-btn" style="width:auto;"
+      <a class="action-btn"
          href="{{ url_for('clients_export_ics', min_last_visit=min_last_visit) }}">
         {{ icon('protocol', 'action-icon') }}
         <span>Изнеси рождени дни (.ics)</span>
@@ -113,11 +113,11 @@
               {% if client.kind == 'chip' %}
               <input type="hidden" form="client-chip-form-{{ client.id }}" name="name" value="{{ client.name }}">
               <button class="action-btn" form="client-chip-form-{{ client.id }}" type="submit"
-                      style="width:auto;" title="Запази">
+                      title="Запази">
                 {{ icon('check', 'action-icon') }}
               </button>
               {% else %}
-              <a class="action-btn" style="width:auto;" href="{{ url_for('card_detail', card_id=client.id) }}" title="Редакция">
+              <a class="action-btn" href="{{ url_for('card_detail', card_id=client.id) }}" title="Редакция">
                 {{ icon('back', 'action-icon') }}
               </a>
               {% endif %}

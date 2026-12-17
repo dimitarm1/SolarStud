@@ -92,7 +92,7 @@
               <input class="field__input" type="number" step="0.01" min="0" name="sale_price"
                      value="{{ service.sale_price }}" required>
             </label>
-            <button class="action-btn" type="submit" style="width:auto;">
+            <button class="action-btn" type="submit">
               {{ icon('check', 'action-icon') }}
               <span>Запази</span>
             </button>
@@ -140,7 +140,7 @@
         </div>
       </div>
 
-      <button class="action-btn action-btn--start" type="button" id="checkout-submit-btn" disabled>
+      <button class="action-btn action-btn--start action-btn--block" type="button" id="checkout-submit-btn" disabled>
         {{ icon('check', 'action-icon') }}
         <span>Финализирай продажбата</span>
       </button>

@@ -35,7 +35,7 @@
   </div>
   {% endif %}
 
-  <div class="settings-panel settings-panel--static">
+  <div class="settings-panel settings-panel--static settings-panel--wide">
     <h3 class="settings-panel__title">Потребители</h3>
     <p class="settings-hint settings-hint--lead">
       Докато няма регистрирани потребители, програмата не изисква вход и всеки има права на
@@ -77,12 +77,12 @@
               </label>
             </td>
             <td style="white-space:nowrap;">
-              <button class="action-btn" form="user-form-{{ user.id }}" type="submit" style="width:auto;" title="Запази">
+              <button class="action-btn" form="user-form-{{ user.id }}" type="submit" title="Запази">
                 {{ icon('check', 'action-icon') }}
               </button>
               <form method="post" action="{{ url_for('users_delete', user_id=user.id) }}" style="display:inline;"
                     data-confirm="Да изтрия ли потребител „{{ user.username }}“?" data-confirm-yes="Да, изтрий">
-                <button class="action-btn action-btn--stop" type="submit" style="width:auto;" title="Изтрий">
+                <button class="action-btn action-btn--stop" type="submit" title="Изтрий">
                   {{ icon('close', 'action-icon') }}
                 </button>
               </form>

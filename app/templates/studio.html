@@ -274,7 +274,7 @@
     <p class="settings-hint" style="margin-top:20px;">
       Поставете карта в четеца и натиснете бутона, за да проверите четенето, без да правите продажба.
     </p>
-    <button class="action-btn" type="button" id="chip-test-read-btn" style="width:auto;">
+    <button class="action-btn" type="button" id="chip-test-read-btn">
       {{ icon('scan', 'action-icon') }}
       <span>Прочети тестова карта</span>
     </button>
@@ -290,7 +290,7 @@
   </div>
   {% endif %}
 
-  <div class="settings-panel settings-panel--static">
+  <div class="settings-panel settings-panel--static settings-panel--wide">
     <h3 class="settings-panel__title">Опции за презареждане на карти</h3>
     <p class="settings-hint settings-hint--lead">
       Всяка опция е фиксирана сума кредит, продавана на фиксирана цена в брой.
@@ -320,7 +320,7 @@
             <td><input class="field__input" form="option-form-{{ option.id }}" type="number" step="0.01" min="0" name="cash_price" value="{{ option.cash_price }}" required></td>
             <td>{{ "Активна" if option.active else "Неактивна" }}</td>
             <td style="white-space:nowrap;">
-              <button class="action-btn" form="option-form-{{ option.id }}" type="submit" style="width:auto;" title="Запази">
+              <button class="action-btn" form="option-form-{{ option.id }}" type="submit" title="Запази">
                 {{ icon('check', 'action-icon') }}
               </button>
               <form method="post" action="{{ url_for('studio_set_recharge_option_active', option_id=option.id) }}" style="display:inline;">
@@ -358,7 +358,7 @@
   </div>
 
   {% if recharge_options %}
-  <div class="settings-panel settings-panel--static">
+  <div class="settings-panel settings-panel--static settings-panel--wide">
     <h3 class="settings-panel__title">Цени по солариуми за опциите</h3>
     <p class="settings-hint settings-hint--lead">
       Цена на минута за всеки солариум при плащане с карта, заредена чрез съответната опция. Празно поле
@@ -391,7 +391,7 @@
           </tbody>
         </table>
       </div>
-      <button class="action-btn" type="submit" style="width:auto; margin-top:10px;">
+      <button class="action-btn" type="submit" style="margin-top:10px;">
         {{ icon('check', 'action-icon') }}
         <span>Запази цените за "{{ option.name }}"</span>
       </button>
