@@ -893,6 +893,23 @@ body {
   align-items: stretch;
 }
 
+/* Block layout alone only sizes .detail-info to its own content - the grid's
+   align-items: stretch above makes the *box* match the illustration's
+   height, but leaves any leftover room as dead space below its last panel
+   instead of inside it. Growing whichever panel is actually the bottom one
+   (the full status panel, or the extend panel once it's open - never the
+   compact countdown that status-panel--extending deliberately keeps small)
+   closes that gap so the two columns' borders line up top and bottom
+   regardless of how much either side's content happens to need. */
+.detail-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-info > .status-panel:not(.status-panel--extending) {
+  flex: 1;
+}
+
 .detail-illustration {
   /* A floor, not a fixed height: it now stretches to match the row
      (i.e. the right column's actual content height) via align-items:
