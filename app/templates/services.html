@@ -39,20 +39,22 @@
   <div class="settings-panel" id="service-form-panel" {{ 'hidden' if services }}>
     <h3 class="settings-panel__title">Нова услуга</h3>
     <form class="settings-form" method="post" action="{{ url_for('services_create_service') }}">
-      <div class="settings-grid">
-        <label class="field">
-          <span class="field__label">Име</span>
-          <input class="field__input" type="text" name="name" required placeholder="напр. Подстригване">
-        </label>
-        <label class="field">
-          <span class="field__label">Цена</span>
-          <input class="field__input" type="number" step="0.01" min="0" name="sale_price" required>
-        </label>
+      <div class="settings-form-row">
+        <div class="settings-grid">
+          <label class="field">
+            <span class="field__label">Име</span>
+            <input class="field__input" type="text" name="name" required placeholder="напр. Подстригване">
+          </label>
+          <label class="field">
+            <span class="field__label">Цена</span>
+            <input class="field__input" type="number" step="0.01" min="0" name="sale_price" required>
+          </label>
+        </div>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('plus', 'action-icon') }}
+          <span>Добави услуга</span>
+        </button>
       </div>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('plus', 'action-icon') }}
-        <span>Добави услуга</span>
-      </button>
     </form>
   </div>
 

@@ -63,6 +63,8 @@
           <span class="field__label">Депозит</span>
           <input class="field__input" type="number" step="0.01" min="0" name="deposit_amount" value="{{ '%.2f'|format(default_card_deposit) }}">
         </label>
+      </div>
+      <div class="settings-form-row">
         <label class="field">
           <span class="field__label">Първо презареждане (по избор)</span>
           <select class="field__input" name="recharge_option_id">
@@ -72,11 +74,11 @@
             {% endfor %}
           </select>
         </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('plus', 'action-icon') }}
+          <span>Издай баркод карта</span>
+        </button>
       </div>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('plus', 'action-icon') }}
-        <span>Издай баркод карта</span>
-      </button>
     </form>
   </div>
 
@@ -147,16 +149,17 @@
   {% if use_chip_cards %}
   <div class="settings-panel settings-panel--static" id="chip-card-panel" style="margin-top:{{ '24px' if use_barcode_cards else '0' }};">
     <h3 class="settings-panel__title">Чип карта (SLE4442)</h3>
-    <p class="settings-hint settings-hint--lead">
-      Поставете карта в четеца и натиснете бутона — ако картата е нова, ще можете да я издадете;
-      ако вече е издадена, ще можете да я презаредите. Настройката на четеца е в страница Студио.
-    </p>
-
-    <button class="action-btn" type="button" id="chip-card-read-btn"
-            data-auto-refresh="{{ 'true' if chip_refresh else 'false' }}">
-      {{ icon('scan', 'action-icon') }}
-      <span>Прочети чип карта</span>
-    </button>
+    <div class="hint-with-action">
+      <p class="settings-hint settings-hint--lead">
+        Поставете карта в четеца и натиснете бутона — ако картата е нова, ще можете да я издадете;
+        ако вече е издадена, ще можете да я презаредите. Настройката на четеца е в страница Студио.
+      </p>
+      <button class="action-btn" type="button" id="chip-card-read-btn"
+              data-auto-refresh="{{ 'true' if chip_refresh else 'false' }}">
+        {{ icon('scan', 'action-icon') }}
+        <span>Прочети чип карта</span>
+      </button>
+    </div>
 
     <div id="chip-card-error" class="hw-error-banner" style="margin-top:14px;" hidden>
       {{ icon('warning', 'hw-error-icon') }}
@@ -190,6 +193,8 @@
           <span class="field__label">Телефон</span>
           <input class="field__input" type="text" name="phone">
         </label>
+      </div>
+      <div class="settings-form-row">
         <label class="field">
           <span class="field__label">Депозит</span>
           <input class="field__input" type="number" step="0.01" min="0" name="deposit_amount" value="{{ '%.2f'|format(default_card_deposit) }}">
@@ -203,27 +208,29 @@
             {% endfor %}
           </select>
         </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('plus', 'action-icon') }}
+          <span>Издай чип карта</span>
+        </button>
       </div>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('plus', 'action-icon') }}
-        <span>Издай чип карта</span>
-      </button>
     </form>
 
     <form id="chip-recharge-form" class="settings-form" method="post"
           action="{{ url_for('chip_card_recharge') }}" hidden style="margin-top:14px;">
-      <label class="field">
-        <span class="field__label">Опция за презареждане</span>
-        <select class="field__input" name="recharge_option_id" required>
-          {% for option in recharge_options %}
-          <option value="{{ option.id }}">{{ option.name }} ({{ option.virtual_amount }} € за {{ option.cash_price }} €)</option>
-          {% endfor %}
-        </select>
-      </label>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('card', 'action-icon') }}
-        <span>Презареди чип картата</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Опция за презареждане</span>
+          <select class="field__input" name="recharge_option_id" required>
+            {% for option in recharge_options %}
+            <option value="{{ option.id }}">{{ option.name }} ({{ option.virtual_amount }} € за {{ option.cash_price }} €)</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('card', 'action-icon') }}
+          <span>Презареди чип картата</span>
+        </button>
+      </div>
     </form>
 
     <form id="chip-edit-form" class="settings-form" method="post" hidden style="margin-top:14px;">
@@ -245,28 +252,32 @@
           <input class="field__input" type="date" name="birthdate">
         </label>
       </div>
-      <label class="field">
-        <span class="field__label">Бележка</span>
-        <textarea class="field__input" name="note" rows="2"
-                  placeholder="Напр. специални предпочитания, забравена дреха…"></textarea>
-      </label>
-      <button class="action-btn" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази данните</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Бележка</span>
+          <textarea class="field__input" name="note" rows="2"
+                    placeholder="Напр. специални предпочитания, забравена дреха…"></textarea>
+        </label>
+        <button class="action-btn" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази данните</span>
+        </button>
+      </div>
     </form>
 
     <form id="chip-clear-form" class="settings-form" method="post"
           action="{{ url_for('chip_card_clear') }}" hidden style="margin-top:14px;"
           onsubmit="return confirm('Да изтрия ли всички данни от картата (име, баланс, номера) и да нулирам защитния код? Това не може да се отмени.');">
-      <p class="settings-hint">
-        Изтрива името, баланса и номерата от картата и връща защитния код към стандартния (за повторно
-        издаване). Не засяга депозита — върнете го на клиента отделно, ако е приложимо.
-      </p>
-      <button class="action-btn action-btn--stop" type="submit">
-        {{ icon('power', 'action-icon') }}
-        <span>Нулирай картата</span>
-      </button>
+      <div class="hint-with-action">
+        <p class="settings-hint">
+          Изтрива името, баланса и номерата от картата и връща защитния код към стандартния (за повторно
+          издаване). Не засяга депозита — върнете го на клиента отделно, ако е приложимо.
+        </p>
+        <button class="action-btn action-btn--stop" type="submit">
+          {{ icon('power', 'action-icon') }}
+          <span>Нулирай картата</span>
+        </button>
+      </div>
     </form>
 
     <p class="settings-hint settings-hint--lead" style="margin-top:18px;">
@@ -274,20 +285,22 @@
       картата не е в четеца. Показва само записите в тази студио.
     </p>
     <form class="settings-form" method="get" action="{{ url_for('chip_card_print') }}">
-      <div class="settings-grid">
-        <label class="field">
-          <span class="field__label">Номер на клиента</span>
-          <input class="field__input" type="number" step="1" min="0" name="client_number" required>
-        </label>
-        <label class="field">
-          <span class="field__label">Номер на студиото</span>
-          <input class="field__input" type="number" step="1" min="0" max="255" name="studio_number" required>
-        </label>
+      <div class="settings-form-row">
+        <div class="settings-grid">
+          <label class="field">
+            <span class="field__label">Номер на клиента</span>
+            <input class="field__input" type="number" step="1" min="0" name="client_number" required>
+          </label>
+          <label class="field">
+            <span class="field__label">Номер на студиото</span>
+            <input class="field__input" type="number" step="1" min="0" max="255" name="studio_number" required>
+          </label>
+        </div>
+        <button class="action-btn" type="submit" formtarget="_blank">
+          {{ icon('protocol', 'action-icon') }}
+          <span>Печат на история</span>
+        </button>
       </div>
-      <button class="action-btn" type="submit" formtarget="_blank">
-        {{ icon('protocol', 'action-icon') }}
-        <span>Печат на история</span>
-      </button>
     </form>
   </div>
   {% endif %}

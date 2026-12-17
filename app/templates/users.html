@@ -111,6 +111,8 @@
           <span class="field__label">Парола</span>
           <input class="field__input" type="password" name="password" autocomplete="new-password" required>
         </label>
+      </div>
+      <div class="settings-form-row">
         <label class="field">
           <span class="field__label">Роля</span>
           <select class="field__input" name="role">
@@ -118,11 +120,11 @@
             <option value="user" {{ 'selected' if not no_admin_yet }}>Оператор</option>
           </select>
         </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('plus', 'action-icon') }}
+          <span>Добави потребител</span>
+        </button>
       </div>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('plus', 'action-icon') }}
-        <span>Добави потребител</span>
-      </button>
     </form>
   </div>
 </section>

@@ -164,11 +164,6 @@
           <input class="field__input" type="date" name="birthdate" value="{{ card.birthdate }}">
         </label>
       </div>
-      <label class="field">
-        <span class="field__label">Бележка</span>
-        <textarea class="field__input" name="note" rows="2"
-                  placeholder="Напр. специални предпочитания, забравена дреха…">{{ card.note }}</textarea>
-      </label>
       {% if card.status == 'active' %}
       <p class="settings-hint">
         {% if card.card_number %}
@@ -179,10 +174,17 @@
         {% endif %}
       </p>
       {% endif %}
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази данните</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Бележка</span>
+          <textarea class="field__input" name="note" rows="2"
+                    placeholder="Напр. специални предпочитания, забравена дреха…">{{ card.note }}</textarea>
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази данните</span>
+        </button>
+      </div>
     </form>
   </div>
 
@@ -213,22 +215,24 @@
 {{ "Замяната" if card.card_number else "Издаването" }} се записва в протокола.{% endset %}
     <form class="settings-form" method="post" action="{{ url_for('card_replace', card_id=card.id) }}"
           onsubmit='return confirm({{ confirm_head|tojson }} + Number(this.deposit_amount.value || 0).toFixed(2) + {{ confirm_tail|tojson }});'>
-      <div class="settings-grid">
-        <label class="field">
-          <span class="field__label">{{ "Баркод на новата карта" if card.card_number else "Баркод на картата" }}</span>
-          <input class="field__input js-barcode-field" type="text" name="card_number" required
-                 placeholder="Сканирайте картата">
-        </label>
-        <label class="field">
-          <span class="field__label">Депозит</span>
-          <input class="field__input" type="number" step="0.01" min="0" name="deposit_amount"
-                 value="{{ '%.2f'|format(default_card_deposit) }}">
-        </label>
+      <div class="settings-form-row">
+        <div class="settings-grid">
+          <label class="field">
+            <span class="field__label">{{ "Баркод на новата карта" if card.card_number else "Баркод на картата" }}</span>
+            <input class="field__input js-barcode-field" type="text" name="card_number" required
+                   placeholder="Сканирайте картата">
+          </label>
+          <label class="field">
+            <span class="field__label">Депозит</span>
+            <input class="field__input" type="number" step="0.01" min="0" name="deposit_amount"
+                   value="{{ '%.2f'|format(default_card_deposit) }}">
+          </label>
+        </div>
+        <button class="action-btn" type="submit">
+          {{ icon('card', 'action-icon') }}
+          <span>{{ "Замени картата" if card.card_number else "Издай картата" }}</span>
+        </button>
       </div>
-      <button class="action-btn" type="submit">
-        {{ icon('card', 'action-icon') }}
-        <span>{{ "Замени картата" if card.card_number else "Издай картата" }}</span>
-      </button>
     </form>
   </div>
 
@@ -239,16 +243,18 @@
       {% if card.balance > 0 %}Картата има оставащ баланс {{ "%.2f"|format(card.balance) }} €.{% endif %}
     </p>
     <form class="settings-form" method="post" action="{{ url_for('card_return', card_id=card.id) }}">
-      {% if card.balance > 0 %}
-      <label class="field field--row">
-        <input type="checkbox" name="force_forfeit_balance" value="1" required>
-        <span class="field__label field__label--inline">Анулирай оставащия баланс от {{ "%.2f"|format(card.balance) }} €</span>
-      </label>
-      {% endif %}
-      <button class="action-btn action-btn--stop" type="submit">
-        {{ icon('power', 'action-icon') }}
-        <span>Върни картата</span>
-      </button>
+      <div class="settings-form-row">
+        {% if card.balance > 0 %}
+        <label class="field field--row">
+          <input type="checkbox" name="force_forfeit_balance" value="1" required>
+          <span class="field__label field__label--inline">Анулирай оставащия баланс от {{ "%.2f"|format(card.balance) }} €</span>
+        </label>
+        {% endif %}
+        <button class="action-btn action-btn--stop" type="submit">
+          {{ icon('power', 'action-icon') }}
+          <span>Върни картата</span>
+        </button>
+      </div>
     </form>
   </div>
   {% endif %}

@@ -1414,6 +1414,49 @@ body {
   margin-bottom: 20px;
 }
 
+/* Puts a field (or a settings-grid of fields) on the same row as the
+   button that submits it, instead of the button eating its own full-width
+   row below - the common case where a form has only one row of inputs and
+   the button would otherwise strand a lot of empty horizontal space. */
+.settings-form-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.settings-form-row .field,
+.settings-form-row .settings-grid {
+  flex: 1;
+  min-width: 220px;
+  margin-bottom: 0;
+}
+
+.settings-form-row .action-btn {
+  flex-shrink: 0;
+}
+
+/* Pairs a hint paragraph with the single button it explains (e.g. "read
+   the card" after a sentence on how to use the reader), so the button
+   sits beside the text instead of stranded on its own full-width row. */
+.hint-with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.hint-with-action .settings-hint {
+  margin: 0;
+  flex: 1;
+}
+
+.hint-with-action .action-btn {
+  flex-shrink: 0;
+}
+
 .field {
   display: flex;
   flex-direction: column;

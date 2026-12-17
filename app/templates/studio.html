@@ -55,19 +55,20 @@
     </p>
 
     <form class="settings-form" method="post" action="{{ url_for('studio_set_card_mode') }}">
-      <label class="field">
-        <span class="field__label">Видове карти</span>
-        <select class="field__input" name="card_mode">
-          {% for value, label in card_modes %}
-          <option value="{{ value }}" {{ 'selected' if value == card_mode }}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </label>
-
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Видове карти</span>
+          <select class="field__input" name="card_mode">
+            {% for value, label in card_modes %}
+            <option value="{{ value }}" {{ 'selected' if value == card_mode }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
+      </div>
     </form>
   </div>
 
@@ -104,16 +105,17 @@
         </div>
       </div>
 
-      <p class="settings-hint">
-        Увеличаването на броя добавя нови неконфигурирани солариуми — отворете всеки от тях, за да зададете
-        име, модел и други детайли. Намаляването трайно премахва солариумите с най-висок номер и тяхната
-        история на сесиите.
-      </p>
-
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази</span>
-      </button>
+      <div class="hint-with-action">
+        <p class="settings-hint" style="margin:0;">
+          Увеличаването на броя добавя нови неконфигурирани солариуми — отворете всеки от тях, за да зададете
+          име, модел и други детайли. Намаляването трайно премахва солариумите с най-висок номер и тяхната
+          история на сесиите.
+        </p>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
+      </div>
     </form>
   </div>
 
@@ -125,16 +127,17 @@
     </p>
 
     <form class="settings-form" method="post" action="{{ url_for('studio_set_default_card_deposit') }}">
-      <label class="field">
-        <span class="field__label">Депозит по подразбиране (€)</span>
-        <input class="field__input" type="number" step="0.01" min="0" name="default_card_deposit"
-               value="{{ '%.2f'|format(default_card_deposit) }}">
-      </label>
-
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Депозит по подразбиране (€)</span>
+          <input class="field__input" type="number" step="0.01" min="0" name="default_card_deposit"
+                 value="{{ '%.2f'|format(default_card_deposit) }}">
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
+      </div>
     </form>
   </div>
 
@@ -149,16 +152,17 @@
     </p>
 
     <form class="settings-form" method="post" action="{{ url_for('studio_set_extra_backup_paths') }}">
-      <label class="field">
-        <span class="field__label">Папки за резервни копия</span>
-        <textarea class="field__input" name="extra_backup_paths" rows="2"
-                  placeholder="D:\SolarStudioBackups;E:\Backups\SolarStudio">{{ extra_backup_paths }}</textarea>
-      </label>
-
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Папки за резервни копия</span>
+          <textarea class="field__input" name="extra_backup_paths" rows="2"
+                    placeholder="D:\SolarStudioBackups;E:\Backups\SolarStudio">{{ extra_backup_paths }}</textarea>
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
+      </div>
     </form>
   </div>
 
@@ -170,16 +174,17 @@
     </p>
 
     <form class="settings-form" method="post" action="{{ url_for('studio_set_serial_port') }}">
-      <label class="field">
-        <span class="field__label">Сериен порт</span>
-        <input class="field__input" type="text" name="serial_port" value="{{ serial_port }}"
-               placeholder="/dev/ttyUSB0 или COM3">
-      </label>
-
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Сериен порт</span>
+          <input class="field__input" type="text" name="serial_port" value="{{ serial_port }}"
+                 placeholder="/dev/ttyUSB0 или COM3">
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
+      </div>
     </form>
   </div>
 
@@ -193,25 +198,26 @@
     </p>
 
     <form class="settings-form" method="post" action="{{ url_for('studio_set_chip_reader') }}">
-      <label class="field">
-        <span class="field__label">Четец</span>
-        {% if chip_readers %}
-        <select class="field__input" name="chip_reader_name">
-          <option value="">— Автоматично (първия открит) —</option>
-          {% for reader in chip_readers %}
-          <option value="{{ reader }}" {{ 'selected' if reader == chip_reader_name }}>{{ reader }}</option>
-          {% endfor %}
-        </select>
-        {% else %}
-        <input class="field__input" type="text" name="chip_reader_name" value="{{ chip_reader_name }}"
-               placeholder="Не е открит четец — свържете го и презаредете страницата">
-        {% endif %}
-      </label>
-
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Четец</span>
+          {% if chip_readers %}
+          <select class="field__input" name="chip_reader_name">
+            <option value="">— Автоматично (първия открит) —</option>
+            {% for reader in chip_readers %}
+            <option value="{{ reader }}" {{ 'selected' if reader == chip_reader_name }}>{{ reader }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input class="field__input" type="text" name="chip_reader_name" value="{{ chip_reader_name }}"
+                 placeholder="Не е открит четец — свържете го и презаредете страницата">
+          {% endif %}
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
+      </div>
     </form>
 
     <p class="settings-hint settings-hint--lead" style="margin-top:20px;">
@@ -220,21 +226,23 @@
       дневника, когато използвана тук карта е издадена от друго студио.
     </p>
     <form class="settings-form" method="post" action="{{ url_for('studio_set_chip_studio_identity') }}">
-      <div class="settings-grid">
-        <label class="field">
-          <span class="field__label">Име на студиото</span>
-          <input class="field__input" type="text" name="chip_studio_name" value="{{ chip_studio_identity.name }}">
-        </label>
-        <label class="field">
-          <span class="field__label">Номер на студиото</span>
-          <input class="field__input" type="number" min="0" max="255" name="chip_studio_number"
-                 value="{{ chip_studio_identity.number }}">
-        </label>
+      <div class="settings-form-row">
+        <div class="settings-grid">
+          <label class="field">
+            <span class="field__label">Име на студиото</span>
+            <input class="field__input" type="text" name="chip_studio_name" value="{{ chip_studio_identity.name }}">
+          </label>
+          <label class="field">
+            <span class="field__label">Номер на студиото</span>
+            <input class="field__input" type="number" min="0" max="255" name="chip_studio_number"
+                   value="{{ chip_studio_identity.number }}">
+          </label>
+        </div>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
       </div>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази</span>
-      </button>
     </form>
 
     <p class="settings-hint settings-hint--lead" style="margin-top:20px;">
@@ -244,15 +252,17 @@
       номерата със запетая.
     </p>
     <form class="settings-form" method="post" action="{{ url_for('studio_set_chip_known_studios') }}">
-      <label class="field">
-        <span class="field__label">Разрешени номера на студия от веригата</span>
-        <input class="field__input" type="text" name="chip_known_studio_numbers"
-               value="{{ chip_known_studio_numbers }}" placeholder="напр. 1, 2, 3">
-      </label>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Разрешени номера на студия от веригата</span>
+          <input class="field__input" type="text" name="chip_known_studio_numbers"
+                 value="{{ chip_known_studio_numbers }}" placeholder="напр. 1, 2, 3">
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
+      </div>
     </form>
 
     <p class="settings-hint settings-hint--lead" style="margin-top:20px;">
@@ -260,24 +270,28 @@
       на всяка новоиздадена тук карта — пазете го поверително, но е нужен за всички клонове на веригата.
     </p>
     <form class="settings-form" method="post" action="{{ url_for('studio_set_chip_psc') }}">
-      <label class="field">
-        <span class="field__label">PSC на веригата (6 шестнадесетични цифри)</span>
-        <input class="field__input" type="text" name="chip_studio_psc" value="{{ chip_psc }}"
-               maxlength="6" placeholder="напр. A1B2C3">
-      </label>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">PSC на веригата (6 шестнадесетични цифри)</span>
+          <input class="field__input" type="text" name="chip_studio_psc" value="{{ chip_psc }}"
+                 maxlength="6" placeholder="напр. A1B2C3">
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
+      </div>
     </form>
 
-    <p class="settings-hint" style="margin-top:20px;">
-      Поставете карта в четеца и натиснете бутона, за да проверите четенето, без да правите продажба.
-    </p>
-    <button class="action-btn" type="button" id="chip-test-read-btn">
-      {{ icon('scan', 'action-icon') }}
-      <span>Прочети тестова карта</span>
-    </button>
+    <div class="hint-with-action" style="margin-top:20px;">
+      <p class="settings-hint" style="margin:0;">
+        Поставете карта в четеца и натиснете бутона, за да проверите четенето, без да правите продажба.
+      </p>
+      <button class="action-btn" type="button" id="chip-test-read-btn">
+        {{ icon('scan', 'action-icon') }}
+        <span>Прочети тестова карта</span>
+      </button>
+    </div>
     <div id="chip-test-result" class="data-table-wrap" style="margin-top:14px;" hidden>
       <table class="data-table">
         <tbody id="chip-test-result-body"></tbody>
@@ -345,15 +359,17 @@
           <span class="field__label">Кредит</span>
           <input class="field__input" type="number" step="0.01" min="0.01" name="virtual_amount" required>
         </label>
+      </div>
+      <div class="settings-form-row">
         <label class="field">
           <span class="field__label">Цена в брой</span>
           <input class="field__input" type="number" step="0.01" min="0" name="cash_price" required>
         </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('plus', 'action-icon') }}
+          <span>Добави опция</span>
+        </button>
       </div>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('plus', 'action-icon') }}
-        <span>Добави опция</span>
-      </button>
     </form>
   </div>
 
@@ -413,14 +429,16 @@
           enctype="multipart/form-data"
           data-confirm="Това ще ЗАМЕНИ служителите, продуктите, клиентите и дневника с продажби с данните от избрания файл. Текущите данни в тези секции ще бъдат изтрити. Продължавате ли?"
           data-confirm-yes="Да, внеси и замени">
-      <label class="field">
-        <span class="field__label">Файл за внасяне (.sql)</span>
-        <input class="field__input" type="file" name="legacy_file" accept=".sql" required>
-      </label>
-      <button class="action-btn action-btn--stop" type="submit">
-        {{ icon('warning', 'action-icon') }}
-        <span>Внеси и замени</span>
-      </button>
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Файл за внасяне (.sql)</span>
+          <input class="field__input" type="file" name="legacy_file" accept=".sql" required>
+        </label>
+        <button class="action-btn action-btn--stop" type="submit">
+          {{ icon('warning', 'action-icon') }}
+          <span>Внеси и замени</span>
+        </button>
+      </div>
     </form>
   </div>
 </section>

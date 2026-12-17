@@ -47,6 +47,8 @@
           <span class="field__label">Цена</span>
           <input class="field__input" type="number" step="0.01" min="0" name="sale_price" required>
         </label>
+      </div>
+      <div class="settings-form-row">
         <label class="field">
           <span class="field__label">Начална наличност</span>
           <input class="field__input" type="number" step="1" min="0" name="initial_stock" value="0">
@@ -55,11 +57,11 @@
           <span class="field__label">Баркод (по избор)</span>
           <input class="field__input js-barcode-field" type="text" name="barcode" placeholder="Сканирайте баркода">
         </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('plus', 'action-icon') }}
+          <span>Добави продукт</span>
+        </button>
       </div>
-      <button class="action-btn action-btn--start" type="submit">
-        {{ icon('plus', 'action-icon') }}
-        <span>Добави продукт</span>
-      </button>
     </form>
   </div>
 
