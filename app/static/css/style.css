@@ -1401,6 +1401,33 @@ body {
   max-width: 960px;
 }
 
+/* Lays a page's panels out as an actual grid instead of one column: equal-
+   width cells per row, and (grid default) every panel in a row stretched to
+   match the tallest one, so rows read as even cards instead of a staircase
+   of mismatched heights. Columns count is purely a function of available
+   width (auto-fit), so it reflows to one column on narrow windows with no
+   extra media query. Mark a panel that should take the whole row (a data
+   table, or one that's simply too tall to pair nicely) with
+   .settings-panel--wide - its own max-width no longer applies inside the
+   grid, since the grid's column tracks size it instead. */
+.settings-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+  align-items: stretch;
+  gap: 24px;
+  margin-top: 24px;
+}
+
+.settings-panel-grid > .settings-panel {
+  margin-top: 0;
+  max-width: none;
+  width: 100%;
+}
+
+.settings-panel-grid > .settings-panel--wide {
+  grid-column: 1 / -1;
+}
+
 .settings-panel__title {
   margin: 0 0 16px;
   font-size: 17px;

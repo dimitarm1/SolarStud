@@ -21,6 +21,10 @@
       <span>Назад</span>
     </a>
     <div style="display:flex; gap:10px;">
+      <a class="settings-toggle" href="{{ url_for('studio_solariums') }}">
+        {{ icon('sun', 'settings-toggle-icon') }}
+        <span>Настройки на солариумите</span>
+      </a>
       <a class="settings-toggle" href="{{ url_for('stats_page') }}">
         {{ icon('chart', 'settings-toggle-icon') }}
         <span>Статистика</span>
@@ -47,6 +51,7 @@
   </div>
   {% endif %}
 
+  <div class="settings-panel-grid">
   <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Начин на работа</h3>
     <p class="settings-hint settings-hint--lead">
@@ -64,53 +69,6 @@
             {% endfor %}
           </select>
         </label>
-        <button class="action-btn action-btn--start" type="submit">
-          {{ icon('check', 'action-icon') }}
-          <span>Запази</span>
-        </button>
-      </div>
-    </form>
-  </div>
-
-  <div class="settings-panel settings-panel--static">
-    <h3 class="settings-panel__title">Настройки на студиото</h3>
-    <p class="settings-hint settings-hint--lead">
-      Изберете колко солариуми да се показват на страница Солариуми.
-    </p>
-
-    <form class="settings-form" method="post" action="{{ url_for('studio_set_bed_count') }}">
-      <div class="slider-field">
-        <div class="slider-field__header">
-          <span class="slider-field__label">Брой солариуми</span>
-          <span class="slider-field__value" id="bed-count-value">{{ bed_count }}</span>
-        </div>
-        <div class="slider-field__track-wrap">
-          <input
-            class="range-input"
-            type="range"
-            name="bed_count"
-            id="bed-count"
-            min="{{ bed_count_min }}"
-            max="{{ bed_count_max }}"
-            step="1"
-            value="{{ bed_count }}"
-            data-value-target="bed-count-value"
-            style="--fill: {{ ((bed_count - bed_count_min) / (bed_count_max - bed_count_min) * 100) }}%"
-          >
-          <div class="slider-field__ticks">
-            {% for t in range(bed_count_min, bed_count_max + 1) %}
-            <span class="slider-field__tick" style="left: {{ ((t - bed_count_min) / (bed_count_max - bed_count_min) * 100) }}%">{{ t }}</span>
-            {% endfor %}
-          </div>
-        </div>
-      </div>
-
-      <div class="hint-with-action">
-        <p class="settings-hint" style="margin:0;">
-          Увеличаването на броя добавя нови неконфигурирани солариуми — отворете всеки от тях, за да зададете
-          име, модел и други детайли. Намаляването трайно премахва солариумите с най-висок номер и тяхната
-          история на сесиите.
-        </p>
         <button class="action-btn action-btn--start" type="submit">
           {{ icon('check', 'action-icon') }}
           <span>Запази</span>
@@ -167,29 +125,35 @@
   </div>
 
   <div class="settings-panel settings-panel--static">
-    <h3 class="settings-panel__title">Връзка с контролера</h3>
+    <h3 class="settings-panel__title">Внасяне от старата програма</h3>
     <p class="settings-hint settings-hint--lead">
-      Серийният порт, използван за връзка с контролерите на солариумите (кабелно или чрез
-      безжична връзка HC-12), на 1200 бода — вижте protocol.md за подробности.
+      Изберете .sql файла, изнесен от старата програма (SolarStud). Това ще
+      <strong>замени</strong> служителите, продуктите, клиентите (виртуални и чип карти) и
+      дневника с продажби с данните от файла. Настройките на солариумите (цена, предварително/охлаждане
+      време) и идентичността на студиото за чип карти ще бъдат обновени, но адресите на
+      контролерите и снимките на солариумите няма да бъдат пипнати.
     </p>
-
-    <form class="settings-form" method="post" action="{{ url_for('studio_set_serial_port') }}">
+    <form class="settings-form" method="post" action="{{ url_for('studio_import_legacy') }}"
+          enctype="multipart/form-data"
+          data-confirm="Това ще ЗАМЕНИ служителите, продуктите, клиентите и дневника с продажби с данните от избрания файл. Текущите данни в тези секции ще бъдат изтрити. Продължавате ли?"
+          data-confirm-yes="Да, внеси и замени">
       <div class="settings-form-row">
         <label class="field">
-          <span class="field__label">Сериен порт</span>
-          <input class="field__input" type="text" name="serial_port" value="{{ serial_port }}"
-                 placeholder="/dev/ttyUSB0 или COM3">
+          <span class="field__label">Файл за внасяне (.sql)</span>
+          <input class="field__input" type="file" name="legacy_file" accept=".sql" required>
         </label>
-        <button class="action-btn action-btn--start" type="submit">
-          {{ icon('check', 'action-icon') }}
-          <span>Запази</span>
+        <button class="action-btn action-btn--stop" type="submit">
+          {{ icon('warning', 'action-icon') }}
+          <span>Внеси и замени</span>
         </button>
       </div>
     </form>
   </div>
+  </div>
 
+  <div class="settings-panel-grid">
   {% if use_chip_cards %}
-  <div class="settings-panel settings-panel--static">
+  <div class="settings-panel settings-panel--static settings-panel--wide">
     <h3 class="settings-panel__title">Чип карти (SLE4442)</h3>
     <p class="settings-hint settings-hint--lead">
       Четец за чип карти ACS ACR38/ACR30. Балансът се пази директно на картата (съвместимо със
@@ -372,74 +336,6 @@
       </div>
     </form>
   </div>
-
-  {% if recharge_options %}
-  <div class="settings-panel settings-panel--static settings-panel--wide">
-    <h3 class="settings-panel__title">Цени по солариуми за опциите</h3>
-    <p class="settings-hint settings-hint--lead">
-      Цена на минута за всеки солариум при плащане с карта, заредена чрез съответната опция. Празно поле
-      означава да се ползва стандартната цена на солариума.
-    </p>
-
-    {% for option in recharge_options %}
-    <form method="post" action="{{ url_for('studio_set_recharge_option_bed_prices', option_id=option.id) }}" style="margin-bottom:16px;">
-      <div class="price-matrix-wrap">
-        <table class="data-table price-matrix">
-          <thead>
-            <tr>
-              <th>{{ option.name }}</th>
-              {% for bed in beds %}
-              <th>{{ bed.number }}</th>
-              {% endfor %}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>€/мин</td>
-              {% for bed in beds %}
-              <td>
-                <input type="number" step="0.01" min="0" name="bed_{{ bed.id }}"
-                       value="{{ recharge_option_bed_prices.get(option.id, {}).get(bed.id, '') }}"
-                       placeholder="{{ bed.price_per_min }}">
-              </td>
-              {% endfor %}
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <button class="action-btn" type="submit" style="margin-top:10px;">
-        {{ icon('check', 'action-icon') }}
-        <span>Запази цените за "{{ option.name }}"</span>
-      </button>
-    </form>
-    {% endfor %}
-  </div>
-  {% endif %}
-
-  <div class="settings-panel settings-panel--static">
-    <h3 class="settings-panel__title">Внасяне от старата програма</h3>
-    <p class="settings-hint settings-hint--lead">
-      Изберете .sql файла, изнесен от старата програма (SolarStud). Това ще
-      <strong>замени</strong> служителите, продуктите, клиентите (виртуални и чип карти) и
-      дневника с продажби с данните от файла. Настройките на солариумите (цена, предварително/охлаждане
-      време) и идентичността на студиото за чип карти ще бъдат обновени, но адресите на
-      контролерите и снимките на солариумите няма да бъдат пипнати.
-    </p>
-    <form class="settings-form" method="post" action="{{ url_for('studio_import_legacy') }}"
-          enctype="multipart/form-data"
-          data-confirm="Това ще ЗАМЕНИ служителите, продуктите, клиентите и дневника с продажби с данните от избрания файл. Текущите данни в тези секции ще бъдат изтрити. Продължавате ли?"
-          data-confirm-yes="Да, внеси и замени">
-      <div class="settings-form-row">
-        <label class="field">
-          <span class="field__label">Файл за внасяне (.sql)</span>
-          <input class="field__input" type="file" name="legacy_file" accept=".sql" required>
-        </label>
-        <button class="action-btn action-btn--stop" type="submit">
-          {{ icon('warning', 'action-icon') }}
-          <span>Внеси и замени</span>
-        </button>
-      </div>
-    </form>
   </div>
 </section>
 {% endblock %}

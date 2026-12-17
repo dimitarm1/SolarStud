@@ -384,13 +384,38 @@ def studio():
     )
 
 
+@app.route("/studio/solariums")
+@auth.admin_required
+def studio_solariums():
+    beds = models.list_beds()
+    options = sales.list_recharge_options(include_inactive=True)
+    return render_template(
+        "studio_solariums.html",
+        version=VERSION,
+        nav_items=NAV_ITEMS,
+        bottom_buttons=BOTTOM_BUTTONS,
+        server_time=datetime.now().strftime("%H:%M:%S"),
+        bed_count=models.get_bed_count(),
+        bed_count_min=models.MIN_BEDS,
+        bed_count_max=models.MAX_BEDS,
+        serial_port=models.get_serial_port(),
+        beds=beds,
+        recharge_options=options,
+        recharge_option_bed_prices={
+            option["id"]: sales.list_recharge_option_bed_prices(option["id"]) for option in options
+        },
+        error=request.args.get("error"),
+        message=request.args.get("message"),
+    )
+
+
 @app.route("/studio/bed-count", methods=["POST"])
 @auth.admin_required
 def studio_set_bed_count():
     current = models.get_bed_count()
     count = request.form.get("bed_count", type=int, default=current)
     models.set_bed_count(count)
-    return redirect(url_for("studio"))
+    return redirect(url_for("studio_solariums"))
 
 
 @app.route("/studio/card-mode", methods=["POST"])
@@ -407,7 +432,7 @@ def studio_set_card_mode():
 @auth.admin_required
 def studio_set_serial_port():
     models.set_serial_port(request.form.get("serial_port", ""))
-    return redirect(url_for("studio"))
+    return redirect(url_for("studio_solariums"))
 
 
 @app.route("/studio/default-card-deposit", methods=["POST"])
@@ -569,7 +594,7 @@ def studio_set_recharge_option_bed_prices(option_id):
         raw = request.form.get(f"bed_{bed['id']}", "").strip()
         bed_prices[bed["id"]] = float(raw) if raw else None
     sales.set_recharge_option_bed_prices(option_id, bed_prices)
-    return redirect(url_for("studio"))
+    return redirect(url_for("studio_solariums"))
 
 
 @app.route("/cosmetics")
