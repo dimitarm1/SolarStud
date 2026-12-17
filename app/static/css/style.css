@@ -1401,6 +1401,14 @@ body {
   max-width: 960px;
 }
 
+/* The bed's settings panel is the only content on the page while it's
+   open (see bed-operate-section's hidden toggle in main.js) - capping it
+   at the usual 960px just strands empty space on the right instead of
+   using the room freed up by hiding the operate section. */
+#bed-settings-panel {
+  max-width: none;
+}
+
 /* Lays a page's panels out as an actual grid instead of one column: equal-
    width cells per row, and (grid default) every panel in a row stretched to
    match the tallest one, so rows read as even cards instead of a staircase
@@ -2303,6 +2311,29 @@ body {
 
 @media (max-width: 720px) {
   .card-row { flex-wrap: wrap; }
+}
+
+/* Small preview of the bed's current card illustration/photo, shown next
+   to the path field in the settings panel so staff can see what's set
+   before changing it - a fixed, modest size (not the big session-view
+   illustration, which stretches to match that view's own layout). */
+.settings-bed-preview {
+  flex: 0 0 auto;
+  width: 130px;
+  height: 90px;
+  min-height: 0;
+  border-radius: var(--radius-sm);
+}
+
+.photo-field-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.photo-field-row__controls {
+  flex: 1;
+  min-width: 0;
 }
 
 /* Bed photo drop zone */

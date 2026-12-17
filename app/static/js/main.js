@@ -358,13 +358,20 @@
     });
   });
 
-  // Settings panel toggle on the bed detail page
+  // Settings panel toggle on the bed detail page - settings and the
+  // operate section (bed illustration + session start/stop controls) are
+  // mutually exclusive views of the same bed, not stacked together: the
+  // settings form already repeats the bed's name/model as editable fields,
+  // so showing both at once just doubles that information and forces
+  // scrolling to reach the rest of the settings.
   const settingsToggle = document.getElementById("settings-toggle");
   const settingsPanel = document.getElementById("bed-settings-panel");
+  const operateSection = document.getElementById("bed-operate-section");
   if (settingsToggle && settingsPanel) {
     settingsToggle.addEventListener("click", () => {
       const willOpen = settingsPanel.hidden;
       settingsPanel.hidden = !willOpen;
+      if (operateSection) operateSection.hidden = willOpen;
       settingsToggle.setAttribute("aria-expanded", String(willOpen));
       settingsToggle.classList.toggle("settings-toggle--open", willOpen);
       // prep-min/cool-min's drum pickers were initialized while this
@@ -889,7 +896,11 @@
       // sees feedback immediately rather than waiting on the round trip.
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
       previewObjectUrl = URL.createObjectURL(file);
-      const previewImg = document.querySelector(".bed-photo");
+      // Scoped to the settings panel - the operate section above also has
+      // its own .bed-photo (same bed, shown while settings is closed), and
+      // a bare document-wide query would hit that hidden one first instead
+      // of the thumbnail next to this drop zone.
+      const previewImg = document.querySelector("#bed-settings-panel .bed-photo");
       if (previewImg) previewImg.src = previewObjectUrl;
 
       const formData = new FormData();

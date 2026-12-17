@@ -46,7 +46,7 @@
   </div>
   {% endif %}
 
-  <div class="detail-layout">
+  <div class="detail-layout" id="bed-operate-section">
     {{ bed_illustration(bed, 'detail-illustration') }}
 
     <div class="detail-info">
@@ -154,7 +154,7 @@
     </div>
   </div>
 
-  <div class="settings-panel" id="bed-settings-panel" hidden>
+  <div class="settings-panel settings-panel--wide" id="bed-settings-panel" hidden>
     <h3 class="settings-panel__title">Настройки на солариума</h3>
     <form class="settings-form" method="post" action="{{ url_for('update_bed_settings', bed_id=bed.id) }}">
       <div class="settings-grid">
@@ -168,7 +168,7 @@
         </label>
       </div>
 
-      <div class="settings-grid">
+      <div class="settings-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
         <label class="field">
           <span class="field__label">Време за подготовка</span>
           <select class="field__input" name="prep_min">
@@ -186,14 +186,15 @@
             {% endfor %}
           </select>
         </label>
+
+        <label class="field">
+          <span class="field__label">Цена на минута</span>
+          <input class="field__input" type="number" step="0.01" min="0" name="price_per_min"
+                 value="{{ bed.price_per_min }}">
+        </label>
       </div>
 
-      <label class="field">
-        <span class="field__label">Цена на минута</span>
-        <input class="field__input" type="number" step="0.01" min="0" name="price_per_min"
-               value="{{ bed.price_per_min }}">
-      </label>
-
+      <div class="settings-grid">
       <label class="field">
         <span class="field__label">Адрес на контролера</span>
         <div class="controller-picker">
@@ -236,20 +237,25 @@
 
       <label class="field">
         <span class="field__label">Път до изображение</span>
-        <div class="photo-drop-zone" id="photo-drop-zone" data-upload-url="{{ url_for('bed_photo_upload', bed_id=bed.id) }}">
-          <input class="field__input" type="text" name="picture_path" id="picture-path-input"
-                 value="{{ bed.picture_path }}"
-                 placeholder="/home/user/images/bed1.jpg или C:\Studio\Images\bed1.jpg">
-          <button class="photo-drop-zone__browse-btn" type="button" id="photo-browse-btn">
-            {{ icon('plus', 'action-icon') }}
-            <span>Избери файл</span>
-          </button>
-          <input type="file" id="photo-file-input" accept="image/*" hidden>
-          <p class="photo-drop-zone__hint">...или плъзнете и пуснете файл тук</p>
-        </div>
-        <div id="photo-upload-error" class="hw-error-banner" style="margin-top:10px;" hidden>
-          {{ icon('warning', 'hw-error-icon') }}
-          <span id="photo-upload-error-text"></span>
+        <div class="photo-field-row">
+          {{ bed_illustration(bed, 'settings-bed-preview') }}
+          <div class="photo-field-row__controls">
+            <div class="photo-drop-zone" id="photo-drop-zone" data-upload-url="{{ url_for('bed_photo_upload', bed_id=bed.id) }}">
+              <input class="field__input" type="text" name="picture_path" id="picture-path-input"
+                     value="{{ bed.picture_path }}"
+                     placeholder="/home/user/images/bed1.jpg или C:\Studio\Images\bed1.jpg">
+              <button class="photo-drop-zone__browse-btn" type="button" id="photo-browse-btn">
+                {{ icon('plus', 'action-icon') }}
+                <span>Избери файл</span>
+              </button>
+              <input type="file" id="photo-file-input" accept="image/*" hidden>
+              <p class="photo-drop-zone__hint">...или плъзнете и пуснете файл тук</p>
+            </div>
+            <div id="photo-upload-error" class="hw-error-banner" style="margin-top:10px;" hidden>
+              {{ icon('warning', 'hw-error-icon') }}
+              <span id="photo-upload-error-text"></span>
+            </div>
+          </div>
         </div>
         <span class="field__hint">
           Поради съображения за сигурност браузърите не могат да разкрият пълния локален път до файл при
@@ -258,6 +264,7 @@
           важи едва след "Запази настройките". Оставете празно, за да се използва илюстрацията по подразбиране.
         </span>
       </label>
+      </div>
 
       <button class="action-btn action-btn--start" type="submit">
         {{ icon('check', 'action-icon') }}
