@@ -236,11 +236,19 @@ class _Session:
         if needs_card_type_select:
             # 1. Direct connection, so the reader's vendor control channel
             #    is open even before any card protocol has been negotiated.
-            hresult, self.hcard, _proto = SCardConnect(
+            # Assigned to a local first, not self.hcard, until hresult is
+            # actually checked: on failure (no card present - the normal,
+            # constantly-polled case) SCardConnect still returns *some*
+            # handle value (0, not None), and committing that to
+            # self.hcard here would make __exit__ below think there's a
+            # real connection to tear down, crashing on the disconnect
+            # attempt instead of cleanly raising this ChipCardError.
+            hresult, hcard, _proto = SCardConnect(
                 self.hcontext, name, SCARD_SHARE_DIRECT, 0
             )
             if hresult != SCARD_S_SUCCESS:
                 raise ChipCardError("Поставете карта в четеца.")
+            self.hcard = hcard
 
             # 2. Tell the reader's firmware to treat the card as an
             #    SLE4442 memory card (ACR30/38-specific).
@@ -251,14 +259,20 @@ class _Session:
 
             # 3. Reconnect in shared mode, as the pseudo-APDU layer expects.
             hresult = SCardDisconnect(self.hcard, SCARD_UNPOWER_CARD)
+            self.hcard = None  # already disconnected - __exit__ must not try again
             _check(hresult, "пресвързване с четеца")
 
-        hresult, self.hcard, self.protocol = SCardConnect(
+        # Same local-first pattern as above and for the same reason: on
+        # failure self.hcard must stay None (or whatever still-valid
+        # handle it already held), never a bogus value __exit__ would try
+        # to disconnect.
+        hresult, hcard, protocol = SCardConnect(
             self.hcontext, name, SCARD_SHARE_SHARED,
             SCARD_PROTOCOL_T0 | SCARD_PROTOCOL_T1,
         )
         if hresult != SCARD_S_SUCCESS:
             raise ChipCardError("Поставете карта в четеца.")
+        self.hcard, self.protocol = hcard, protocol
 
         # 4. Select the SLE4432/4442 card type for the pseudo-APDU layer.
         self.transmit(_SELECT_SLE4442_APDU, "разпознаване на картата като SLE4442")
