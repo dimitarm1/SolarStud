@@ -26,6 +26,14 @@
     </a>
   </div>
 
+  {% if error %}
+  <div class="hw-error-banner">
+    {{ icon('warning', 'hw-error-icon') }}
+    <span>{{ error }}</span>
+    <button class="hw-error-dismiss" type="button" aria-label="Затвори">{{ icon('close', 'hw-error-dismiss-icon') }}</button>
+  </div>
+  {% endif %}
+
   {% if is_admin %}
   <form class="protocol-date-form" method="get" action="{{ url_for('protocol') }}">
     <label class="field field--row">
@@ -47,16 +55,31 @@
   <div class="protocol-table-wrap">
     <table class="protocol-table">
       <thead>
-        <tr><th>Час</th><th>Тип</th><th>Описание</th><th>В брой</th><th>С карта</th></tr>
+        <tr><th>Час</th><th>Тип</th><th>Описание</th><th>В брой</th><th>С карта</th><th></th></tr>
       </thead>
       <tbody>
         {% for entry in entries %}
-        <tr>
+        <tr class="{{ 'is-voided' if entry.voided_at }}">
           <td>{{ entry.created_at.split("T")[1] if "T" in entry.created_at else entry.created_at }}</td>
           <td><span class="protocol-kind-badge protocol-kind-badge--{{ entry.kind }}">{{ kind_labels.get(entry.kind, entry.kind) }}</span></td>
-          <td>{{ entry.description }}</td>
+          <td>
+            {{ entry.description }}
+            {% if entry.voided_at %}<span class="protocol-void-badge">Анулирано{% if entry.voided_by %} от {{ entry.voided_by }}{% endif %}</span>{% endif %}
+          </td>
           <td class="amount--cash">{{ "%.2f"|format(entry.cash_amount) }} €</td>
           <td class="amount--card">{{ "%.2f"|format(entry.card_amount) }} €</td>
+          <td>
+            {% if not entry.voided_at and entry.kind in ('product_sale', 'service_sale', 'card_recharge') and entry.created_at[:10] == today %}
+            <form method="post" action="{{ url_for('protocol_void_entry', entry_id=entry.id) }}" style="display:inline;"
+                  data-confirm="Анулирате: {{ entry.description }}. Продължавате ли?"
+                  data-confirm-yes="Да, анулирай">
+              <input type="hidden" name="date" value="{{ date }}">
+              <button class="action-btn action-btn--stop" type="submit" title="Анулирай">
+                {{ icon('close', 'action-icon') }}
+              </button>
+            </form>
+            {% endif %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>

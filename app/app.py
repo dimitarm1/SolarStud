@@ -1142,7 +1142,19 @@ def protocol():
         entries=sales.list_sales_log(date=date),
         summary=sales.sales_log_summary(date=date),
         kind_labels=_HISTORY_KIND_LABELS,
+        today=today,
+        error=request.args.get("error"),
     )
+
+
+@app.route("/protocol/<int:entry_id>/void", methods=["POST"])
+def protocol_void_entry(entry_id):
+    date = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    try:
+        sales.void_sales_log_entry(entry_id, username=_current_username())
+    except sales.PaymentError as exc:
+        return redirect(url_for("protocol", date=date, error=str(exc)))
+    return redirect(url_for("protocol", date=date))
 
 
 @app.route("/protocol/print")

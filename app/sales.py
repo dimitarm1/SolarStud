@@ -67,19 +67,19 @@ def _paid_with_card_note(conn, card_id):
 def record_sale(conn, kind, description, cash_amount=0, card_amount=0, virtual_amount=None,
                   qty=None, bed_id=None, card_id=None, product_id=None, service_id=None,
                   session_id=None, recharge_option_id=None, chip_client_number=None,
-                  chip_studio_number=None):
+                  chip_studio_number=None, lot_id=None):
     if kind in _CARD_PAYMENT_KINDS and card_id is not None and round(card_amount, 2) > 0:
         description += _paid_with_card_note(conn, card_id)
     conn.execute(
         "INSERT INTO sales_log (created_at, kind, description, cash_amount, card_amount, "
         "virtual_amount, qty, bed_id, card_id, product_id, service_id, session_id, "
-        "recharge_option_id, chip_client_number, chip_studio_number) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "recharge_option_id, chip_client_number, chip_studio_number, lot_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             datetime.now().isoformat(timespec="seconds"), kind, description,
             round(cash_amount, 2), round(card_amount, 2), virtual_amount, qty,
             bed_id, card_id, product_id, service_id, session_id, recharge_option_id,
-            chip_client_number, chip_studio_number,
+            chip_client_number, chip_studio_number, lot_id,
         ),
     )
 
@@ -468,7 +468,7 @@ def _add_card_lot(conn, card_id, recharge_option_id):
     if option is None:
         raise PaymentError("Избраният тип карта не съществува или е неактивен.")
     now = datetime.now().isoformat(timespec="seconds")
-    conn.execute(
+    cur = conn.execute(
         "INSERT INTO card_lots (card_id, recharge_option_id, virtual_amount, remaining_amount, "
         "cash_price, created_at) VALUES (?, ?, ?, ?, ?, ?)",
         (card_id, recharge_option_id, option["virtual_amount"], option["virtual_amount"],
@@ -477,7 +477,7 @@ def _add_card_lot(conn, card_id, recharge_option_id):
     record_sale(
         conn, "card_recharge", f"Презареждане на карта №{card_id}: {option['name']}",
         cash_amount=option["cash_price"], virtual_amount=option["virtual_amount"],
-        card_id=card_id, recharge_option_id=recharge_option_id,
+        card_id=card_id, recharge_option_id=recharge_option_id, lot_id=cur.lastrowid,
     )
 
 
@@ -1483,10 +1483,12 @@ def sales_log_summary(date=None):
     date = date or datetime.now().strftime("%Y-%m-%d")
     conn = db.get_connection()
     try:
+        # Voided entries stay in list_sales_log for the protocol table (shown
+        # struck through, for audit), but never count toward the day's totals.
         rows = conn.execute(
             "SELECT kind, COUNT(*) AS count, COALESCE(SUM(cash_amount), 0) AS cash_total, "
             "COALESCE(SUM(card_amount), 0) AS card_total, COALESCE(SUM(virtual_amount), 0) AS virtual_total "
-            "FROM sales_log WHERE created_at LIKE ? GROUP BY kind",
+            "FROM sales_log WHERE created_at LIKE ? AND voided_at IS NULL GROUP BY kind",
             (f"{date}%",),
         ).fetchall()
         return {
@@ -1497,6 +1499,70 @@ def sales_log_summary(date=None):
                 "virtual_total": sum(r["virtual_total"] for r in rows),
             },
         }
+    finally:
+        conn.close()
+
+
+# --- same-day sale/recharge correction --------------------------------------
+# Lets staff undo a mis-scanned or mis-keyed cosmetics/service sale, or a
+# recharge nobody meant to add, on the day it happened - not an open-ended
+# undo, since older entries may already have been counted in a closed day's
+# reporting. The original entry is kept (marked voided_at/voided_by) rather
+# than deleted, so the log always shows what actually happened.
+
+_VOIDABLE_KINDS = {"product_sale", "service_sale", "card_recharge"}
+
+
+def void_sales_log_entry(entry_id, username=None):
+    conn = db.get_connection()
+    try:
+        with db.transaction(conn):
+            entry = conn.execute("SELECT * FROM sales_log WHERE id = ?", (entry_id,)).fetchone()
+            if entry is None:
+                raise PaymentError("Записът не съществува.")
+            if entry["kind"] not in _VOIDABLE_KINDS:
+                raise PaymentError("Този тип запис не може да се анулира.")
+            if entry["voided_at"]:
+                raise PaymentError("Записът вече е анулиран.")
+            if entry["created_at"][:10] != datetime.now().strftime("%Y-%m-%d"):
+                raise PaymentError("Анулиране е възможно само в деня на операцията.")
+
+            if entry["kind"] == "card_recharge":
+                lot = (
+                    conn.execute("SELECT * FROM card_lots WHERE id = ?", (entry["lot_id"],)).fetchone()
+                    if entry["lot_id"] else None
+                )
+                if lot is None:
+                    raise PaymentError("Не е намерен съответният запис за презареждането в картата.")
+                if round(lot["remaining_amount"], 2) != round(lot["virtual_amount"], 2):
+                    raise PaymentError(
+                        "Презареждането вече е частично използвано и не може да се анулира."
+                    )
+                conn.execute("UPDATE card_lots SET remaining_amount = 0 WHERE id = ?", (lot["id"],))
+            else:
+                if entry["product_id"]:
+                    conn.execute(
+                        "UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?",
+                        (entry["qty"] or 0, entry["product_id"]),
+                    )
+                if entry["card_id"] and round(entry["card_amount"], 2) > 0:
+                    # Give the card_amount back as its own lot rather than
+                    # trying to reconstruct exactly which lot(s) paid for
+                    # it - the balance ends up identical either way, and
+                    # this needs no record of what FIFO draw happened.
+                    _require_active_card(conn, entry["card_id"])
+                    now = datetime.now().isoformat(timespec="seconds")
+                    conn.execute(
+                        "INSERT INTO card_lots (card_id, recharge_option_id, virtual_amount, "
+                        "remaining_amount, cash_price, created_at) VALUES (?, NULL, ?, ?, 0, ?)",
+                        (entry["card_id"], round(entry["card_amount"], 2),
+                         round(entry["card_amount"], 2), now),
+                    )
+
+            conn.execute(
+                "UPDATE sales_log SET voided_at = ?, voided_by = ? WHERE id = ?",
+                (datetime.now().isoformat(timespec="seconds"), username, entry_id),
+            )
     finally:
         conn.close()
 
