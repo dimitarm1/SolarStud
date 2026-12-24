@@ -67,7 +67,7 @@
             data-confirm="Презареждате карта №{{ card.id }}{% if card.card_number %} ({{ card.card_number }}){% endif %} с {{ recharge_options[0].virtual_amount }} € срещу {{ recharge_options[0].cash_price }} € в брой. Продължавате ли?"
             data-confirm-yes="Да, презареди">
         <label class="field">
-          <span class="field__label">Опция за презареждане</span>
+          <span class="field__label">Тип карта</span>
           <select class="field__input" name="recharge_option_id" required>
             {% for option in recharge_options %}
             <option value="{{ option.id }}" data-virtual-amount="{{ option.virtual_amount }}"
@@ -83,7 +83,7 @@
         </button>
       </form>
       {% else %}
-      <p class="settings-hint">Няма активни опции за презареждане. Добавете ги в страница Студио.</p>
+      <p class="settings-hint">Няма активни типове карти. Добавете ги в страница Студио.</p>
       {% endif %}
       {% endif %}
     </div>
@@ -128,7 +128,7 @@
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
-            <tr><th>Опция</th><th>Заредено</th><th>Остатък</th><th>Дата</th></tr>
+            <tr><th>Тип карта</th><th>Заредено</th><th>Остатък</th><th>Дата</th></tr>
           </thead>
           <tbody>
             {% for lot in card.lots|reverse %}

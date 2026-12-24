@@ -466,7 +466,7 @@ def _add_card_lot(conn, card_id, recharge_option_id):
         "SELECT * FROM recharge_options WHERE id = ? AND active = 1", (recharge_option_id,)
     ).fetchone()
     if option is None:
-        raise PaymentError("Избраната опция за презареждане не съществува или е неактивна.")
+        raise PaymentError("Избраният тип карта не съществува или е неактивен.")
     now = datetime.now().isoformat(timespec="seconds")
     conn.execute(
         "INSERT INTO card_lots (card_id, recharge_option_id, virtual_amount, remaining_amount, "
@@ -831,7 +831,7 @@ def issue_chip_card(name, phone, deposit_amount, recharge_option_id=None, reader
                 "SELECT * FROM recharge_options WHERE id = ? AND active = 1", (recharge_option_id,)
             ).fetchone()
             if option is None:
-                raise PaymentError("Избраната опция за презареждане не съществува или е неактивна.")
+                raise PaymentError("Избраният тип карта не съществува или е неактивен.")
         balance = option["virtual_amount"] if option else 0.0
 
         with db.transaction(conn):
@@ -903,7 +903,7 @@ def recharge_chip_card(recharge_option_id, reader_name=None, this_studio_number=
             "SELECT * FROM recharge_options WHERE id = ? AND active = 1", (recharge_option_id,)
         ).fetchone()
         if option is None:
-            raise PaymentError("Избраната опция за презареждане не съществува или е неактивна.")
+            raise PaymentError("Избраният тип карта не съществува или е неактивен.")
         new_balance = round(card["balance"] + option["virtual_amount"], 2)
 
         chip_card = conn.execute(
