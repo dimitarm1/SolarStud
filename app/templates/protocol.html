@@ -64,6 +64,7 @@
           <td><span class="protocol-kind-badge protocol-kind-badge--{{ entry.kind }}">{{ kind_labels.get(entry.kind, entry.kind) }}</span></td>
           <td>
             {{ entry.description }}
+            {% if entry.created_by %}<span class="protocol-operator">· {{ entry.created_by }}</span>{% endif %}
             {% if entry.voided_at %}<span class="protocol-void-badge">Анулирано{% if entry.voided_by %} от {{ entry.voided_by }}{% endif %}</span>{% endif %}
           </td>
           <td class="amount--cash">{{ "%.2f"|format(entry.cash_amount) }} €</td>

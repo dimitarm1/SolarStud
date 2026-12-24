@@ -67,19 +67,19 @@ def _paid_with_card_note(conn, card_id):
 def record_sale(conn, kind, description, cash_amount=0, card_amount=0, virtual_amount=None,
                   qty=None, bed_id=None, card_id=None, product_id=None, service_id=None,
                   session_id=None, recharge_option_id=None, chip_client_number=None,
-                  chip_studio_number=None, lot_id=None):
+                  chip_studio_number=None, lot_id=None, created_by=None):
     if kind in _CARD_PAYMENT_KINDS and card_id is not None and round(card_amount, 2) > 0:
         description += _paid_with_card_note(conn, card_id)
     conn.execute(
         "INSERT INTO sales_log (created_at, kind, description, cash_amount, card_amount, "
         "virtual_amount, qty, bed_id, card_id, product_id, service_id, session_id, "
-        "recharge_option_id, chip_client_number, chip_studio_number, lot_id) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "recharge_option_id, chip_client_number, chip_studio_number, lot_id, created_by) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             datetime.now().isoformat(timespec="seconds"), kind, description,
             round(cash_amount, 2), round(card_amount, 2), virtual_amount, qty,
             bed_id, card_id, product_id, service_id, session_id, recharge_option_id,
-            chip_client_number, chip_studio_number, lot_id,
+            chip_client_number, chip_studio_number, lot_id, created_by,
         ),
     )
 
@@ -461,7 +461,7 @@ def _check_card_number_unique(conn, card_number, exclude_card_id=None):
         raise PaymentError(f"Вече има карта с номер \"{card_number}\" (№{existing['id']}).")
 
 
-def _add_card_lot(conn, card_id, recharge_option_id):
+def _add_card_lot(conn, card_id, recharge_option_id, username=None):
     option = conn.execute(
         "SELECT * FROM recharge_options WHERE id = ? AND active = 1", (recharge_option_id,)
     ).fetchone()
@@ -478,6 +478,7 @@ def _add_card_lot(conn, card_id, recharge_option_id):
         conn, "card_recharge", f"Презареждане на карта №{card_id}: {option['name']}",
         cash_amount=option["cash_price"], virtual_amount=option["virtual_amount"],
         card_id=card_id, recharge_option_id=recharge_option_id, lot_id=cur.lastrowid,
+        created_by=username,
     )
 
 
@@ -589,12 +590,12 @@ def replace_card(card_id, new_card_number, deposit_amount):
         conn.close()
 
 
-def recharge_card(card_id, recharge_option_id):
+def recharge_card(card_id, recharge_option_id, username=None):
     conn = db.get_connection()
     try:
         with db.transaction(conn):
             _require_active_card(conn, card_id)
-            _add_card_lot(conn, card_id, recharge_option_id)
+            _add_card_lot(conn, card_id, recharge_option_id, username=username)
     finally:
         conn.close()
 
@@ -884,7 +885,7 @@ def issue_chip_card(name, phone, deposit_amount, recharge_option_id=None, reader
 
 
 def recharge_chip_card(recharge_option_id, reader_name=None, this_studio_number=0, *,
-                        allowed_studio_numbers):
+                        allowed_studio_numbers, username=None):
     """Add a recharge option's virtual amount to whatever's currently on
     the inserted card. The card's own balance is the source of truth -
     read fresh, added to, written back - so this is correct even if the
@@ -920,6 +921,7 @@ def recharge_chip_card(recharge_option_id, reader_name=None, this_studio_number=
                 cash_amount=option["cash_price"], virtual_amount=option["virtual_amount"],
                 recharge_option_id=option["id"],
                 chip_client_number=card["client_number"], chip_studio_number=card["studio_number"],
+                created_by=username,
             )
     finally:
         conn.close()
@@ -1285,7 +1287,7 @@ def adjust_stock(product_id, new_stock_qty, reason="", username=None):
         conn.close()
 
 
-def sell_products(items, card_id=None, card_amount=0):
+def sell_products(items, card_id=None, card_amount=0, username=None):
     """Check out a whole basket in one atomic transaction. items: iterable
     of (product_id, qty) pairs. Stock is validated for every line up front
     so a multi-item sale never partially applies. One sales_log row is
@@ -1345,6 +1347,7 @@ def sell_products(items, card_id=None, card_amount=0):
                     conn, "product_sale", f"Продажба: {product['name']} x{qty}",
                     cash_amount=line_cash, card_amount=line_card,
                     qty=qty, card_id=card_id, product_id=product["id"],
+                    created_by=username,
                 )
     finally:
         conn.close()
@@ -1412,7 +1415,7 @@ def set_service_active(service_id, active):
         conn.close()
 
 
-def sell_services(items, card_id=None, card_amount=0):
+def sell_services(items, card_id=None, card_amount=0, username=None):
     """Check out a basket of performed services in one atomic transaction -
     same shape as sell_products (one sales_log row per line item, with a
     proportional cash/card split that sums exactly), minus every
@@ -1456,6 +1459,7 @@ def sell_services(items, card_id=None, card_amount=0):
                     conn, "service_sale", f"Услуга: {service['name']} x{qty}",
                     cash_amount=line_cash, card_amount=line_card,
                     qty=qty, card_id=card_id, service_id=service["id"],
+                    created_by=username,
                 )
     finally:
         conn.close()

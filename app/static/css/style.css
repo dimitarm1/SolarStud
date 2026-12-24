@@ -2370,6 +2370,12 @@ body {
 .protocol-table tbody tr.is-voided { opacity: 0.55; }
 .protocol-table tbody tr.is-voided td:not(:last-child) { text-decoration: line-through; }
 
+.protocol-operator {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 .protocol-void-badge {
   display: inline-block;
   margin-left: 8px;
