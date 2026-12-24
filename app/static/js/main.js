@@ -1717,6 +1717,7 @@
   const checkoutCardResults = document.getElementById("checkout-card-results");
   const checkoutCardAmountField = document.getElementById("checkout-card-amount-field");
   const checkoutCardAmountInput = document.getElementById("checkout-card-amount");
+  const checkoutCardAmountValue = document.getElementById("checkout-card-amount-value");
   const checkoutCardBalanceInfo = document.getElementById("checkout-card-balance-info");
   const checkoutCardBalanceAmount = document.getElementById("checkout-card-balance-amount");
   const checkoutCashDue = document.getElementById("checkout-cash-due");
@@ -1725,6 +1726,16 @@
     const basket = new Map(); // product_id (string) -> {id, name, price, qty}
     let cardBalance = 0;
     let cardSearchTimer = null;
+    // Same default as the session-start page: a freshly selected card
+    // covers as much of the total as it can, and keeps tracking that
+    // maximum as the basket changes - until staff deliberately move the
+    // slider (or double-click the cash side) to say otherwise.
+    let cardAtMax = true;
+    // The real € amount to charge the card, kept separate from
+    // checkoutCardAmountInput.value - which gets faked (see
+    // renderCardAmountVisual) while the basket is empty, so that fakery
+    // can never leak into cash-due, balance-after, or the submitted form.
+    let currentCardAmount = 0;
 
     function basketTotal() {
       let total = 0;
@@ -1732,17 +1743,60 @@
       return total;
     }
 
-    function updateCardAmountBounds() {
-      const max = Math.max(0, Math.min(cardBalance, basketTotal()));
-      checkoutCardAmountInput.max = max.toFixed(2);
-      if (parseFloat(checkoutCardAmountInput.value) > max) {
-        checkoutCardAmountInput.value = max;
+    function cardMax() {
+      return Math.max(0, Math.min(cardBalance, basketTotal()));
+    }
+
+    // An empty basket makes the slider's own range 0-0 - the generic
+    // .range-input wiring then always computes a flat 0% fill (there's no
+    // way for it to tell "all of nothing" apart from "none of nothing"
+    // from the input's own min/max/value alone), which reads as if the
+    // card covered nothing at all. Force it to look full whenever the
+    // card is actually set to cover everything, even when that happens
+    // to be zero.
+    function syncCardAmountFill() {
+      if (cardAtMax) checkoutCardAmountInput.style.setProperty("--fill", "100%");
+    }
+
+    // A 0-0 range is also mathematically degenerate for the native
+    // thumb's own position, not just the fill color: the browser computes
+    // that from (value-min)/(max-min), and renders it at the left end
+    // when min===max - no CSS override can move it. While the basket is
+    // empty, fake a non-zero range so the thumb visually sits at the
+    // right end too; disable the input so this can't be dragged into a
+    // bogus nonzero amount, and correct the label text back to "0 €"
+    // since the generic .range-input wiring would otherwise show "1 €".
+    function renderCardAmountVisual() {
+      if (basketTotal() === 0) {
+        checkoutCardAmountInput.max = "1";
+        checkoutCardAmountInput.value = cardAtMax ? "1" : "0";
+        checkoutCardAmountInput.disabled = true;
+        checkoutCardAmountInput.dispatchEvent(new Event("input"));
+        checkoutCardAmountValue.textContent = "0 €";
+      } else {
+        checkoutCardAmountInput.disabled = false;
+        checkoutCardAmountInput.max = cardMax().toFixed(2);
+        checkoutCardAmountInput.value = currentCardAmount;
+        checkoutCardAmountInput.dispatchEvent(new Event("input"));
       }
-      checkoutCardAmountInput.dispatchEvent(new Event("input"));
+      syncCardAmountFill();
+    }
+
+    function updateCardAmountBounds() {
+      const max = cardMax();
+      if (cardAtMax || currentCardAmount > max) currentCardAmount = max;
+      renderCardAmountVisual();
+    }
+
+    function setCardAmount(toMax) {
+      if (!checkoutCardIdInput.value) return;
+      cardAtMax = toMax;
+      currentCardAmount = toMax ? cardMax() : 0;
+      renderCardAmountVisual();
     }
 
     function updateCashDue() {
-      const cardAmount = checkoutCardIdInput.value ? parseFloat(checkoutCardAmountInput.value || "0") : 0;
+      const cardAmount = checkoutCardIdInput.value ? currentCardAmount : 0;
       const cash = Math.max(0, basketTotal() - cardAmount);
       checkoutCashDue.textContent = `${cash.toFixed(2)} €`;
     }
@@ -1755,8 +1809,7 @@
       // A product sale deducts 1:1 from the card (no per-bed rate to
       // convert through), so unlike the session-start page this needs no
       // server round trip - plain local subtraction is exact.
-      const cardAmount = parseFloat(checkoutCardAmountInput.value || "0");
-      checkoutCardBalanceAmount.textContent = `${(cardBalance - cardAmount).toFixed(2)} €`;
+      checkoutCardBalanceAmount.textContent = `${(cardBalance - currentCardAmount).toFixed(2)} €`;
       checkoutCardBalanceInfo.hidden = false;
     }
 
@@ -1828,6 +1881,32 @@
       });
     });
 
+    // A scanned barcode doesn't announce whether it's a product or a
+    // client's card - so whichever field happens to have the focus (or
+    // neither) tries its own kind first and falls back to the other,
+    // rather than silently doing nothing when staff scan into the "wrong"
+    // field.
+    function addProductByExactBarcode(code) {
+      const rows = [...productListEl.querySelectorAll(".product-row")];
+      const match = rows.find((row) => (row.dataset.barcode || "").toLowerCase() === code.toLowerCase());
+      if (match) addToBasket(match);
+      return !!match;
+    }
+
+    async function selectCardByExactNumber(code) {
+      if (!checkoutCardSearchInput) return false;
+      try {
+        const res = await fetch(`/api/cards/search?number=${encodeURIComponent(code)}`);
+        if (!res.ok) return false;
+        const card = (await res.json()).cards[0];
+        if (!card) return false;
+        selectCheckoutCard({ value: card.id, dataset: { balance: card.balance, label: card.label } });
+        return true;
+      } catch (err) {
+        return false; // transient network hiccup - treat as no match
+      }
+    }
+
     if (productSearchInput) {
       productSearchInput.addEventListener("input", () => {
         const q = productSearchInput.value.trim().toLowerCase();
@@ -1844,11 +1923,14 @@
       // search narrowed down to one visible row" shortcut as the card
       // search fields elsewhere: add it straight to the basket and clear
       // the field, ready for the next scan, instead of leaving staff to
-      // double-click it manually.
-      productSearchInput.addEventListener("keydown", (evt) => {
+      // double-click it manually. If it's not a product at all, it might
+      // be a client's card scanned while this field happened to have
+      // focus - try that next, same as the opposite field does below.
+      productSearchInput.addEventListener("keydown", async (evt) => {
         if (evt.key !== "Enter") return;
         evt.preventDefault();
-        const q = productSearchInput.value.trim().toLowerCase();
+        const raw = productSearchInput.value.trim();
+        const q = raw.toLowerCase();
         if (!q) return;
         const rows = [...productListEl.querySelectorAll(".product-row")];
         const exact = rows.find((row) => (row.dataset.barcode || "").toLowerCase() === q);
@@ -1856,9 +1938,11 @@
         const match = exact || (visible.length === 1 ? visible[0] : null);
         if (match) {
           addToBasket(match);
-          productSearchInput.value = "";
-          productSearchInput.dispatchEvent(new Event("input"));
+        } else if (!(await selectCardByExactNumber(raw))) {
+          return;
         }
+        productSearchInput.value = "";
+        productSearchInput.dispatchEvent(new Event("input"));
       });
     }
 
@@ -1892,8 +1976,9 @@
     function clearCardSelection() {
       checkoutCardIdInput.value = "";
       cardBalance = 0;
+      cardAtMax = true;
+      currentCardAmount = 0;
       checkoutCardAmountField.hidden = true;
-      checkoutCardAmountInput.value = 0;
       updateCardAmountBounds();
       updateCashDue();
       updateCardBalanceInfo();
@@ -1905,6 +1990,7 @@
       checkoutCardSearchInput.value = option.dataset.label || option.textContent;
       checkoutCardResults.hidden = true;
       checkoutCardAmountField.hidden = false;
+      cardAtMax = true; // a freshly scanned/picked card pays as much of the total as it can, by default
       updateCardAmountBounds();
       updateCashDue();
       updateCardBalanceInfo();
@@ -1918,7 +2004,8 @@
         checkoutCardResults.innerHTML = "";
         if (!data.cards || data.cards.length === 0) {
           const opt = document.createElement("option");
-          opt.textContent = "Няма намерени карти";
+          opt.value = ""; // an option with no value attribute defaults .value to its own
+          opt.textContent = "Няма намерени карти"; // text, which would otherwise read as a truthy "match"
           opt.disabled = true;
           checkoutCardResults.appendChild(opt);
         } else {
@@ -1951,15 +2038,22 @@
     // Same barcode-scanner accommodation as the session-start card field:
     // swallow the scanner's trailing Enter and use it to select the scan's
     // (usually unambiguous) single match instead of letting it fall
-    // through to some other default action on the page.
+    // through to some other default action on the page. If nothing
+    // matches, it might be a product's barcode scanned while this field
+    // happened to have focus - try that next, same as the opposite field.
     checkoutCardSearchInput.addEventListener("keydown", async (evt) => {
       if (evt.key !== "Enter") return;
       evt.preventDefault();
       clearTimeout(cardSearchTimer);
-      await runCheckoutCardSearch(checkoutCardSearchInput.value.trim());
+      const q = checkoutCardSearchInput.value.trim();
+      if (!q) return;
+      await runCheckoutCardSearch(q);
       const opts = checkoutCardResults.options;
       if (opts.length === 1 && opts[0].value) {
         selectCheckoutCard(opts[0]);
+      } else if (addProductByExactBarcode(q)) {
+        checkoutCardSearchInput.value = "";
+        checkoutCardResults.hidden = true;
       }
     });
 
@@ -1968,9 +2062,31 @@
       if (opt && opt.value) selectCheckoutCard(opt);
     });
 
-    checkoutCardAmountInput.addEventListener("input", () => {
+    checkoutCardAmountInput.addEventListener("input", (evt) => {
+      // Only a real drag/keypress changes the preference - the synthetic
+      // events updateCardAmountBounds/setCardAmount dispatch already set
+      // cardAtMax themselves.
+      if (evt.isTrusted) {
+        currentCardAmount = parseFloat(checkoutCardAmountInput.value || "0");
+        cardAtMax = currentCardAmount >= parseFloat(checkoutCardAmountInput.max);
+      }
       updateCashDue();
       updateCardBalanceInfo();
+    });
+
+    const checkoutCashDueRow = document.getElementById("checkout-cash-due-row");
+    if (checkoutCardAmountValue) {
+      checkoutCardAmountValue.addEventListener("dblclick", () => setCardAmount(true));
+    }
+    if (checkoutCashDueRow) {
+      checkoutCashDueRow.addEventListener("dblclick", () => setCardAmount(false));
+    }
+
+    // A scan with neither search field focused (e.g. right after adding
+    // something to the basket, or before either field has been touched)
+    // still works - same product-then-card fallback as the two fields above.
+    captureCardScans(async (code) => {
+      if (!addProductByExactBarcode(code)) await selectCardByExactNumber(code);
     });
 
     document.addEventListener("click", (evt) => {
@@ -2002,7 +2118,7 @@
       const camt = document.createElement("input");
       camt.type = "hidden";
       camt.name = "card_amount";
-      camt.value = checkoutCardAmountInput.value || "0";
+      camt.value = String(currentCardAmount || "0");
       checkoutForm.appendChild(camt);
       checkoutForm.submit();
     });
