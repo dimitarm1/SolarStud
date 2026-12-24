@@ -56,12 +56,24 @@
       </div>
       {% if card.status == 'active' %}
       {% if recharge_options %}
-      <form class="card-summary__recharge" method="post" action="{{ url_for('card_recharge', card_id=card.id) }}">
+      {#- data-confirm starts out matching the first (so far as the browser is
+          concerned, already-selected) option - the script below keeps it in
+          sync if the operator picks a different one before submitting. It
+          has to be present from the start, not just set by that script,
+          since main.js only wires a submit-confirm listener onto forms that
+          already have the attribute when the page loads. -#}
+      <form class="card-summary__recharge" id="card-recharge-form" method="post"
+            action="{{ url_for('card_recharge', card_id=card.id) }}"
+            data-confirm="Презареждате карта №{{ card.id }}{% if card.card_number %} ({{ card.card_number }}){% endif %} с {{ recharge_options[0].virtual_amount }} € срещу {{ recharge_options[0].cash_price }} € в брой. Продължавате ли?"
+            data-confirm-yes="Да, презареди">
         <label class="field">
           <span class="field__label">Опция за презареждане</span>
           <select class="field__input" name="recharge_option_id" required>
             {% for option in recharge_options %}
-            <option value="{{ option.id }}">{{ option.name }} ({{ option.virtual_amount }} € за {{ option.cash_price }} €)</option>
+            <option value="{{ option.id }}" data-virtual-amount="{{ option.virtual_amount }}"
+                    data-cash-price="{{ option.cash_price }}">
+              {{ option.name }} ({{ option.virtual_amount }} € за {{ option.cash_price }} €)
+            </option>
             {% endfor %}
           </select>
         </label>
@@ -259,6 +271,22 @@
   </div>
   {% endif %}
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var form = document.getElementById("card-recharge-form");
+    if (!form) return;
+    var select = form.elements.recharge_option_id;
+    var cardLabel = {{ ("карта №" ~ card.id ~ (" (" ~ card.card_number ~ ")" if card.card_number else "")) | tojson }};
+    select.addEventListener("change", function () {
+      var opt = select.options[select.selectedIndex];
+      form.dataset.confirm = "Презареждате " + cardLabel + " с " + opt.dataset.virtualAmount +
+        " € срещу " + opt.dataset.cashPrice + " € в брой. Продължавате ли?";
+    });
+  })();
+</script>
 {% endblock %}
 
 {% block bottom_buttons %}

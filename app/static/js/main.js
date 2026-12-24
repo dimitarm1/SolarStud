@@ -2145,6 +2145,23 @@
   const chipClearForm = document.getElementById("chip-clear-form");
   const chipPrintHistoryLink = document.getElementById("chip-print-history-link");
 
+  // Keeps chipRechargeForm's data-confirm spelling out exactly what's about
+  // to happen (which client, how much is added, how much cash that costs) -
+  // dataset.clientNumber is set once per read (below), the option picked
+  // can change anytime after that.
+  const chipRechargeSelect = chipRechargeForm ? chipRechargeForm.elements.recharge_option_id : null;
+  function updateChipRechargeConfirm() {
+    if (!chipRechargeForm || !chipRechargeSelect || !chipRechargeForm.dataset.clientNumber) return;
+    const opt = chipRechargeSelect.options[chipRechargeSelect.selectedIndex];
+    if (!opt) return;
+    chipRechargeForm.dataset.confirm =
+      `Презареждате чип карта №${chipRechargeForm.dataset.clientNumber} с ${opt.dataset.virtualAmount} ` +
+      `€ срещу ${opt.dataset.cashPrice} € в брой. Продължавате ли?`;
+  }
+  if (chipRechargeSelect) {
+    chipRechargeSelect.addEventListener("change", updateChipRechargeConfirm);
+  }
+
   if (chipCardReadBtn) {
     async function readChipCard() {
       chipCardReadBtn.disabled = true;
@@ -2175,6 +2192,8 @@
           chipIssueForm.hidden = false;
         } else {
           chipRechargeForm.hidden = false;
+          chipRechargeForm.dataset.clientNumber = card.client_number;
+          updateChipRechargeConfirm();
           chipClearForm.hidden = false;
           if (chipEditForm) {
             chipEditForm.action = `/cards/chip/${card.client_number}/update`;
