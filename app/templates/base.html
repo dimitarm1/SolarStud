@@ -64,6 +64,16 @@
     <button class="action-btn action-btn--stop" type="button" id="confirm-dialog-yes">Да, изтрий</button>
   </div>
 </dialog>
+
+{#- Plain one-button notice (e.g. bed_detail's overdue lamp warning) - any
+    page can fill #alert-dialog-text and call showModal() on page load;
+    the OK button's own close handler lives once in main.js. -#}
+<dialog class="confirm-dialog" id="alert-dialog">
+  <p class="confirm-dialog__text" id="alert-dialog-text"></p>
+  <div class="confirm-dialog__actions">
+    <button class="action-btn action-btn--start" type="button" id="alert-dialog-ok">Разбрах</button>
+  </div>
+</dialog>
 <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>

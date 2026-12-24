@@ -1535,6 +1535,15 @@ body {
   margin-bottom: 20px;
 }
 
+/* Stacks two fields inside a single settings-grid column (e.g. controller
+   address + lamp hours, next to the taller photo-path field) rather than
+   each claiming its own full grid row. */
+.field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
 /* Puts a field (or a settings-grid of fields) on the same row as the
    button that submits it, instead of the button eating its own full-width
    row below - the common case where a form has only one row of inputs and
@@ -1617,6 +1626,14 @@ body {
   font-size: 12px;
   color: var(--text-faint);
   line-height: 1.5;
+}
+
+/* The lamp counter field doubles as its own overdue warning - once it's
+   negative, flag it the same red as .action-btn--stop rather than adding
+   a separate badge next to it. */
+.field__input--overdue {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .controller-picker {

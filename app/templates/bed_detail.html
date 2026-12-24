@@ -203,6 +203,7 @@
       </div>
 
       <div class="settings-grid">
+      <div class="field-stack">
       <label class="field">
         <span class="field__label">Адрес на контролера</span>
         <div class="controller-picker">
@@ -244,6 +245,22 @@
       </label>
 
       <label class="field">
+        <span class="field__label">UV лампи - оставащи часове{{ ' (ПРОСРОЧЕНО)' if bed.lamp_overdue else '' }}</span>
+        <input class="field__input{{ ' field__input--overdue' if bed.lamp_overdue else '' }}" type="number"
+               list="lamp-hours-presets" name="lamp_hours" value="{{ bed.lamp_remaining_hours }}">
+        <datalist id="lamp-hours-presets">
+          {% for h in range(lamp_hours_min, lamp_hours_max + 1, lamp_hours_step) %}
+          <option value="{{ h }}"></option>
+          {% endfor %}
+        </datalist>
+        <span class="field__hint">
+          Брои надолу с всяка пусната сесия (вкл. тестов пуск) и може да мине под нулата, ако лампите не са
+          сменени навреме. При смяна на лампите въведете тук колко часа работа имат новите.
+        </span>
+      </label>
+      </div>
+
+      <label class="field">
         <span class="field__label">Път до изображение</span>
         <div class="photo-field-row">
           {{ bed_illustration(bed, 'settings-bed-preview') }}
@@ -281,6 +298,22 @@
     </form>
   </div>
 </section>
+{% endblock %}
+
+{% block scripts %}
+{% if bed.lamp_overdue %}
+<script>
+  window.addEventListener("load", function () {
+    var dlg = document.getElementById("alert-dialog");
+    var text = document.getElementById("alert-dialog-text");
+    if (dlg && text) {
+      text.textContent =
+        "Лампите на {{ bed.number }} трябва да бъдат сменени — броячът е на {{ bed.lamp_remaining_hours }} ч.";
+      dlg.showModal();
+    }
+  });
+</script>
+{% endif %}
 {% endblock %}
 
 {% block bottom_buttons %}

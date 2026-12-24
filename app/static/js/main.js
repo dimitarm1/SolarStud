@@ -1034,6 +1034,38 @@
     // Esc closes the dialog natively without submitting - same as "Не".
   }
 
+  // Plain notice dialog (see #alert-dialog in base.html) - whoever fills
+  // its text and calls showModal() just needs this one close handler.
+  const alertDialog = document.getElementById("alert-dialog");
+  if (alertDialog) {
+    document.getElementById("alert-dialog-ok").addEventListener("click", () => alertDialog.close());
+  }
+
+  // A <input list=...> holding a value (e.g. bed_detail's lamp-hours field,
+  // pre-filled on load or already set from a previous pick) would otherwise
+  // have the browser's own datalist autocomplete filter the preset dropdown
+  // down to just that one matching value. Clearing it first shows the full
+  // list again; mousedown (not just focus) is needed too, since picking a
+  // value from the list never blurs the field, so a second click to reopen
+  // the dropdown is "already focused" and wouldn't otherwise re-clear it.
+  // Either way the original value is restored on blur if nothing was picked
+  // or typed.
+  document.querySelectorAll("input[list]").forEach((input) => {
+    const clearForList = () => {
+      if (input.value !== "") {
+        input.dataset.prefill = input.value;
+        input.value = "";
+      }
+    };
+    input.addEventListener("focus", clearForList);
+    input.addEventListener("mousedown", clearForList);
+    input.addEventListener("blur", () => {
+      if (input.value === "" && input.dataset.prefill) {
+        input.value = input.dataset.prefill;
+      }
+    });
+  });
+
   // A card that can't cover the whole session: the operator has to agree to
   // collect the rest in cash before the form is submitted.
   function askLowBalance(cardAmount, cashAmount, form) {

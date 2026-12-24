@@ -167,6 +167,9 @@ def bed_detail(bed_id):
         controller_address_max=models.MAX_REAL_CONTROLLER_ADDRESS,
         demo_address_min=models.MIN_DEMO_CONTROLLER_ADDRESS,
         demo_address_max=models.MAX_CONTROLLER_ADDRESS,
+        lamp_hours_min=models.LAMP_HOURS_MIN,
+        lamp_hours_max=models.LAMP_HOURS_MAX,
+        lamp_hours_step=models.LAMP_HOURS_STEP,
         hw_error=request.args.get("hw_error"),
         payment_error=request.args.get("payment_error"),
     )
@@ -330,6 +333,7 @@ def update_bed_settings(bed_id):
         picture_path=request.form.get("picture_path", ""),
         controller_address=request.form.get("controller_address", ""),
         price_per_min=request.form.get("price_per_min", type=float, default=0.0),
+        lamp_hours=request.form.get("lamp_hours", type=int, default=models.DEFAULT_LAMP_HOURS),
     )
     return redirect(url_for("bed_detail", bed_id=bed_id))
 

@@ -34,6 +34,15 @@ MIN_BEDS = 2
 MAX_BEDS = 8
 DEFAULT_BEDS = 4
 
+# UV lamp wear counter: when lamps are replaced, the operator types in how
+# many hours the new ones are rated for (saved along with the rest of the
+# bed's settings, see update_bed_settings) - this dropdown offers presets
+# for that, though it also takes any typed value.
+LAMP_HOURS_MIN = 500
+LAMP_HOURS_MAX = 1000
+LAMP_HOURS_STEP = 100
+DEFAULT_LAMP_HOURS = 800
+
 STAGE_ORDER = ("prep", "active", "cooling")
 
 
@@ -287,6 +296,11 @@ def _serialize(conn, bed_row, session_row):
     bed["picture_src"] = _picture_src(bed_row["id"], bed_row["picture_path"])
     bed["is_demo"] = is_demo_address(bed_row["controller_address"])
     bed["link_status"] = _link_status_for(bed_row["controller_address"])
+    # Truncated toward zero, not floored - "90 min left" reads as "1 ч." and
+    # "90 min over" as "-1 ч.", same whole-number trimming either side of
+    # zero, rather than floor's -2 for the negative case.
+    bed["lamp_remaining_hours"] = math.trunc(bed_row["lamp_remaining_min"] / 60)
+    bed["lamp_overdue"] = bed_row["lamp_remaining_min"] < 0
     if session_row is not None:
         stage, remaining_min = _stage_and_remaining(session_row)
         bed["status"] = "running"
@@ -356,7 +370,7 @@ def is_demo_address(controller_address):
 
 
 def update_bed_settings(bed_id, number, model, prep_min, cool_min, picture_path,
-                         controller_address="", price_per_min=0):
+                         controller_address="", price_per_min=0, lamp_hours=None):
     prep_min = max(MIN_PREP_MINUTES, min(MAX_PREP_MINUTES, int(prep_min)))
     cool_min = max(MIN_COOL_MINUTES, min(MAX_COOL_MINUTES, int(cool_min)))
     price_per_min = max(0.0, float(price_per_min or 0))
@@ -373,12 +387,21 @@ def update_bed_settings(bed_id, number, model, prep_min, cool_min, picture_path,
     conn = db.get_connection()
     try:
         with db.transaction(conn):
-            bed = conn.execute("SELECT number, model FROM beds WHERE id = ?", (bed_id,)).fetchone()
+            bed = conn.execute("SELECT number, model, lamp_remaining_min FROM beds WHERE id = ?", (bed_id,)).fetchone()
             if bed is None:
                 raise ValueError(f"Unknown bed id {bed_id}")
+            # The lamp field shows the counter's current value and, same as
+            # every other field here, saving overwrites it with whatever's
+            # in the box - there's no separate "just change the lamps"
+            # action (see _consume_lamp_minutes for the other side of it,
+            # the per-session decrement).
+            lamp_remaining_min = (
+                bed["lamp_remaining_min"] if lamp_hours is None else max(0, int(lamp_hours)) * 60
+            )
             conn.execute(
                 "UPDATE beds SET number = ?, model = ?, prep_min = ?, cool_min = ?, "
-                "picture_path = ?, controller_address = ?, price_per_min = ? WHERE id = ?",
+                "picture_path = ?, controller_address = ?, price_per_min = ?, "
+                "lamp_remaining_min = ? WHERE id = ?",
                 (
                     number or bed["number"],
                     model or bed["model"],
@@ -387,11 +410,24 @@ def update_bed_settings(bed_id, number, model, prep_min, cool_min, picture_path,
                     picture_path,
                     controller_address,
                     price_per_min,
+                    lamp_remaining_min,
                     bed_id,
                 ),
             )
     finally:
         conn.close()
+
+
+def _consume_lamp_minutes(conn, bed_id, minutes):
+    """Count tanning minutes against the lamp counter - called from inside
+    the same transaction a session is started or extended in, so the two
+    never drift apart. Free to run the counter below zero; that's the
+    overdue-for-replacement signal bed_detail's warning popup looks for."""
+    if minutes:
+        conn.execute(
+            "UPDATE beds SET lamp_remaining_min = lamp_remaining_min - ? WHERE id = ?",
+            (minutes, bed_id),
+        )
 
 
 def list_controller_addresses_in_use(exclude_bed_id=None):
@@ -709,6 +745,7 @@ def start_test_session(bed_id):
                 TEST_PREP_MINUTES, TEST_SESSION_MINUTES, bed["cool_min"],
             )
         with db.transaction(conn):
+            _consume_lamp_minutes(conn, bed_id, TEST_SESSION_MINUTES)
             conn.execute(
                 "INSERT INTO sessions (bed_id, started_at, total_min, prep_min, cool_min, status, is_test) "
                 "VALUES (?, ?, ?, ?, ?, 'running', 1)",
@@ -815,6 +852,7 @@ def start_session_with_payment(bed_id, total_min=DEFAULT_SESSION_MINUTES,
                 card_amount, cash_amount = sales.consume_card_lots_for_minutes(
                     conn, bed_id, total_min, card_id, requested_card_amount
                 )
+            _consume_lamp_minutes(conn, bed_id, total_min)
 
             cur = conn.execute(
                 "INSERT INTO sessions (bed_id, started_at, total_min, prep_min, cool_min, status, "
@@ -1048,6 +1086,7 @@ def extend_session_with_payment(bed_id, new_total_min, card_id=None, requested_c
                 card_amount, cash_amount = sales.consume_card_lots_for_minutes(
                     conn, bed_id, added_min, card_id, requested_card_amount
                 )
+            _consume_lamp_minutes(conn, bed_id, added_min)
             paid_by_card_id = card_id if (not use_chip and card_amount > 0) else None
             # Shift started_at so the stored phase ends exactly when the
             # controller's (rounded-up) countdown now does.
