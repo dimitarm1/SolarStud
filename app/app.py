@@ -383,6 +383,8 @@ def studio():
         chip_psc=models.get_chip_psc(),
         default_card_deposit=models.get_default_card_deposit(),
         extra_backup_paths=models.get_extra_backup_paths_text(),
+        window_modes=models.WINDOW_MODES,
+        window_mode=models.get_window_mode(),
         error=request.args.get("error"),
         message=request.args.get("message"),
     )
@@ -427,6 +429,16 @@ def studio_set_bed_count():
 def studio_set_card_mode():
     try:
         models.set_card_mode(request.form.get("card_mode", ""))
+    except ValueError:
+        abort(400)
+    return redirect(url_for("studio"))
+
+
+@app.route("/studio/window-mode", methods=["POST"])
+@auth.admin_required
+def studio_set_window_mode():
+    try:
+        models.set_window_mode(request.form.get("window_mode", ""))
     except ValueError:
         abort(400)
     return redirect(url_for("studio"))

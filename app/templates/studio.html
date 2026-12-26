@@ -78,6 +78,31 @@
   </div>
 
   <div class="settings-panel settings-panel--static">
+    <h3 class="settings-panel__title">Прозорец на приложението</h3>
+    <p class="settings-hint settings-hint--lead">
+      Как да се отваря прозорецът на програмата при стартиране. Промяната влиза в сила от
+      следващото стартиране.
+    </p>
+
+    <form class="settings-form" method="post" action="{{ url_for('studio_set_window_mode') }}">
+      <div class="settings-form-row">
+        <label class="field">
+          <span class="field__label">Размер на прозореца</span>
+          <select class="field__input" name="window_mode">
+            {% for value, label in window_modes %}
+            <option value="{{ value }}" {{ 'selected' if value == window_mode }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="action-btn action-btn--start" type="submit">
+          {{ icon('check', 'action-icon') }}
+          <span>Запази</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div class="settings-panel settings-panel--static">
     <h3 class="settings-panel__title">Депозит за карти</h3>
     <p class="settings-hint settings-hint--lead">
       Сумата, с която автоматично се попълва полето за депозит при издаване или замяна на карта —

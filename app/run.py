@@ -45,6 +45,7 @@ from pathlib import Path
 import webview
 
 import app
+import models
 
 
 def _wait_until_ready(url, timeout_seconds=15):
@@ -127,10 +128,13 @@ def _open_in_browser(url, reason):
         # ends when its window is closed - that's how we know to stop.
         profile = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "SolarStudio" / "browser"
         started = time.monotonic()
+        size_args = (
+            ["--start-maximized"] if models.get_window_mode() == "maximized"
+            else [f"--window-size={WINDOW_WIDTH},{WINDOW_HEIGHT}"]
+        )
         try:
             result = subprocess.run([
-                browser, f"--app={url}", f"--user-data-dir={profile}",
-                f"--window-size={WINDOW_WIDTH},{WINDOW_HEIGHT}",
+                browser, f"--app={url}", f"--user-data-dir={profile}", *size_args,
                 "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
             ], check=False)
             if time.monotonic() - started > 5:
@@ -182,10 +186,19 @@ if __name__ == "__main__":
         _open_in_browser(url, "На този компютър липсва WebView2.")
         _on_closed()
 
+    # x/y are left unset below - pywebview centers the window on the screen
+    # itself whenever no position is given, so "default" needs nothing extra.
     window = webview.create_window(
         "Solar Studio", url,
         width=WINDOW_WIDTH, height=WINDOW_HEIGHT, min_size=(1000, 650),
     )
+    if models.get_window_mode() == "maximized":
+        # Asking for this straight from create_window's own maximized= flag
+        # is unreliable on at least one Linux/Qt setup (the window manager
+        # ignores a maximize request made before the window is actually
+        # shown) - window.maximize() is decorated to wait for the "shown"
+        # event itself, which sidesteps that race on every platform.
+        window.events.shown += window.maximize
     page_loaded = threading.Event()
     window_given_up = threading.Event()
     window.events.loaded += lambda: page_loaded.set()

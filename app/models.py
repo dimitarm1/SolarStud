@@ -663,6 +663,36 @@ def set_card_mode(mode):
         conn.close()
 
 
+# (value, label) in the order offered on the Studio page.
+WINDOW_MODES = [
+    ("default", "Стандартен размер, центриран"),
+    ("maximized", "Максимизиран"),
+]
+
+
+def get_window_mode():
+    """How the app's own window should open: "default" (fixed size,
+    centered) or "maximized". Read once at startup by run.py - changing it
+    here only takes effect the next time the app is started."""
+    conn = db.get_connection()
+    try:
+        row = conn.execute("SELECT window_mode FROM settings WHERE id = 1").fetchone()
+        return row["window_mode"] if row is not None else "default"
+    finally:
+        conn.close()
+
+
+def set_window_mode(mode):
+    if mode not in dict(WINDOW_MODES):
+        raise ValueError(f"Unknown window mode {mode!r}")
+    conn = db.get_connection()
+    try:
+        with db.transaction(conn):
+            conn.execute("UPDATE settings SET window_mode = ? WHERE id = 1", (mode,))
+    finally:
+        conn.close()
+
+
 def get_default_card_deposit():
     """Pre-fills the deposit field when issuing or replacing a card, of
     either kind (cards.html, card_detail.html) - what a studio actually charges
