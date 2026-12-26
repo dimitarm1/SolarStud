@@ -9,6 +9,24 @@
   tickClock();
   setInterval(tickClock, 1000);
 
+  // Native window controls (frameless pywebview window - see run.py's
+  // _WindowApi). Absent entirely in a regular browser tab (dev server),
+  // so every call here is guarded on window.pywebview actually existing.
+  const minimizeBtn = document.getElementById("win-btn-minimize");
+  const closeBtn = document.getElementById("win-btn-close");
+  const titlebar = document.getElementById("app-titlebar");
+  if (minimizeBtn) {
+    minimizeBtn.addEventListener("click", () => window.pywebview && window.pywebview.api.minimize());
+  }
+  if (closeBtn) {
+    closeBtn.addEventListener("click", () => window.pywebview && window.pywebview.api.close());
+  }
+  if (titlebar) {
+    titlebar.addEventListener("dblclick", (e) => {
+      if (e.target === titlebar && window.pywebview) window.pywebview.api.toggle_maximize();
+    });
+  }
+
   // Sidebar navigation switching (for the client-side placeholder views only)
   const navItems = document.querySelectorAll(".nav-item[data-target]");
   const bottomButtons = document.querySelectorAll(".bottom-btn[data-target]");

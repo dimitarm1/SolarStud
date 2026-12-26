@@ -85,7 +85,7 @@ def _current_username():
 
 @app.context_processor
 def _inject_current_user():
-    return {"current_user": getattr(g, "current_user", None)}
+    return {"current_user": getattr(g, "current_user", None), "is_admin": auth.is_admin()}
 
 
 @app.context_processor

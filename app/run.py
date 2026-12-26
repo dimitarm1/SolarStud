@@ -152,6 +152,33 @@ def _open_in_browser(url, reason):
         time.sleep(3600)
 
 
+class _WindowApi:
+    """Exposed to the page as window.pywebview.api.* (see create_window's
+    js_api= below) - the frameless window has no native title bar, so the
+    app's own 4 buttons (main.js) call back into here for what that bar
+    would otherwise do. .window is filled in right after create_window()
+    returns, since the window doesn't exist yet when this is constructed."""
+
+    def __init__(self):
+        self.window = None
+        self._maximized = False
+
+    def _mark_maximized(self):
+        self._maximized = True
+
+    def _mark_restored(self):
+        self._maximized = False
+
+    def minimize(self):
+        self.window.minimize()
+
+    def toggle_maximize(self):
+        self.window.restore() if self._maximized else self.window.maximize()
+
+    def close(self):
+        self.window.destroy()
+
+
 PAGE_LOAD_TIMEOUT_SECONDS = 20  # normally it takes a second or two
 
 
@@ -186,12 +213,25 @@ if __name__ == "__main__":
         _open_in_browser(url, "На този компютър липсва WebView2.")
         _on_closed()
 
+    # The titlebar div carries the default "pywebview-drag-region" class
+    # (base.html) so its own background - not the buttons inside it - can
+    # still move the window with no native title bar. DIRECT_TARGET_ONLY
+    # makes that exact, so the minimize/help/settings/close buttons nested
+    # inside it stay normally clickable instead of starting a drag.
+    webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
+
+    window_api = _WindowApi()
+
     # x/y are left unset below - pywebview centers the window on the screen
     # itself whenever no position is given, so "default" needs nothing extra.
     window = webview.create_window(
         "Solar Studio", url,
         width=WINDOW_WIDTH, height=WINDOW_HEIGHT, min_size=(1000, 650),
+        frameless=True, easy_drag=False, js_api=window_api,
     )
+    window_api.window = window
+    window.events.maximized += window_api._mark_maximized
+    window.events.restored += window_api._mark_restored
     if models.get_window_mode() == "maximized":
         # Asking for this straight from create_window's own maximized= flag
         # is unreliable on at least one Linux/Qt setup (the window manager

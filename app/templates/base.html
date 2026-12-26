@@ -10,7 +10,7 @@
 {% from "icons.html" import icon %}
 <div class="panel">
 
-  <div class="titlebar">
+  <div class="titlebar pywebview-drag-region" id="app-titlebar">
     <div class="titlebar-left">
       <div class="brand">
         {{ icon('sun', 'brand-icon') }}
@@ -30,10 +30,12 @@
       {% endif %}
     </div>
     <div class="window-controls">
-      <button class="win-btn" type="button" aria-label="Минимизиране">{{ icon('minimize') }}</button>
-      <button class="win-btn" type="button" aria-label="Помощ">{{ icon('help') }}</button>
-      <button class="win-btn" type="button" aria-label="Настройки">{{ icon('gear') }}</button>
-      <button class="win-btn win-btn--close" type="button" aria-label="Затвори">{{ icon('close') }}</button>
+      <button class="win-btn" type="button" id="win-btn-minimize" aria-label="Минимизиране">{{ icon('minimize') }}</button>
+      <a class="win-btn" href="{{ url_for('app_info') }}" aria-label="Помощ">{{ icon('help') }}</a>
+      {% if is_admin %}
+      <a class="win-btn" href="{{ url_for('studio') }}" aria-label="Настройки">{{ icon('gear') }}</a>
+      {% endif %}
+      <button class="win-btn win-btn--close" type="button" id="win-btn-close" aria-label="Затвори">{{ icon('close') }}</button>
     </div>
   </div>
 
