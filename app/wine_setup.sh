@@ -47,7 +47,7 @@ if [ ${#missing[@]} -gt 0 ]; then
     sudo apt install "${missing[@]}"
 fi
 
-if ! installed winehq-staging; then
+if ! installed winehq-stable; then
     sources="winehq-$VERSION_CODENAME.sources"
     wget -q --spider "$WINEHQ/ubuntu/dists/$VERSION_CODENAME/$sources" ||
         { echo "WineHQ has no packages for $PRETTY_NAME."; exit 1; }
@@ -69,10 +69,10 @@ if ! installed winehq-staging; then
         sudo apt remove "${old[@]}"
     fi
     step "Installing Wine (check the list before you agree)"
-    sudo apt install --install-recommends winehq-staging
+    sudo apt install --install-recommends winehq-stable
     hash -r
 fi
-command -v wine >/dev/null || { echo "The wine command is missing. Try: sudo apt install --reinstall winehq-staging"; exit 1; }
+command -v wine >/dev/null || { echo "The wine command is missing. Try: sudo apt install --reinstall winehq-stable"; exit 1; }
 wine --version
 
 # --- A Wine folder with Windows Edge ---------------------------------------
