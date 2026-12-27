@@ -89,6 +89,11 @@ def _inject_current_user():
 
 
 @app.context_processor
+def _inject_remaining_label():
+    return {"remaining_label": models.remaining_label}
+
+
+@app.context_processor
 def _inject_card_mode():
     mode = models.get_card_mode()
     return {

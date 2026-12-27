@@ -439,7 +439,11 @@
       cooling: parseFloat(el.dataset.coolMin || "0"),
     };
     let stage = el.dataset.stage;
-    let remainingSec = parseFloat(el.dataset.remainingMin || "0") * 60;
+    // Exact seconds when the server sent them - starting from a rounded
+    // minute put the countdown up to half a minute ahead of the controller.
+    let remainingSec = el.dataset.remainingSec !== undefined
+      ? parseFloat(el.dataset.remainingSec)
+      : parseFloat(el.dataset.remainingMin || "0") * 60;
 
     function applyStageClasses() {
       el.classList.remove("phase-prep", "phase-active", "phase-cooling");
@@ -471,7 +475,9 @@
 
     function render() {
       if (remainingText) {
-        remainingText.textContent = `Остават ${Math.max(0, Math.round(remainingSec / 60))} мин`;
+        // Whole minutes left, as on the controller's display (models.remaining_label).
+        const left = Math.max(0, remainingSec);
+        remainingText.textContent = left >= 60 ? `Остават ${Math.floor(left / 60)} мин` : "Остават под 1 мин";
       }
       if (fill) {
         const totalStageSec = (durations[stage] || 0) * 60;
@@ -625,6 +631,7 @@
         card.classList.add("js-countdown");
         card.dataset.stage = bed.stage;
         card.dataset.remainingMin = bed.remaining_min;
+        card.dataset.remainingSec = bed.remaining_sec;
         card.dataset.prepMin = bed.prep_min_session;
         card.dataset.activeMin = bed.active_min_session;
         card.dataset.coolMin = bed.cool_min_session;

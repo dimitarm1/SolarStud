@@ -48,6 +48,24 @@ STAGE_ORDER = ("prep", "active", "cooling")
 
 # --- internal helpers --------------------------------------------------
 
+def _stage_remaining_seconds(session_row):
+    """Seconds left of the current stage of a running session (0 once it's
+    over) - for the countdown on the pages, which mustn't start from a
+    rounded minute (see _stage_and_remaining)."""
+    elapsed = (datetime.now() - datetime.fromisoformat(session_row["started_at"])).total_seconds()
+    for duration in (session_row["prep_min"], session_row["total_min"], session_row["cool_min"]):
+        if elapsed < duration * 60:
+            return max(0, math.floor(duration * 60 - elapsed))
+        elapsed -= duration * 60
+    return 0
+
+
+def remaining_label(seconds):
+    """The time left as the pages show it: whole minutes, as on the
+    controller's own display - 3 min 35 s is "3 мин"."""
+    return f"{seconds // 60} мин" if seconds >= 60 else "под 1 мин"
+
+
 def _stage_and_remaining(session_row):
     """Return (stage, remaining_min) for a running session, or (None, 0)
     once prep + active + cooling have all elapsed."""
@@ -306,6 +324,7 @@ def _serialize(conn, bed_row, session_row):
         bed["status"] = "running"
         bed["stage"] = stage
         bed["remaining_min"] = remaining_min
+        bed["remaining_sec"] = _stage_remaining_seconds(session_row)
         bed["prep_min_session"] = session_row["prep_min"]
         bed["active_min_session"] = session_row["total_min"]
         bed["cool_min_session"] = session_row["cool_min"]
