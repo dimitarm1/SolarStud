@@ -47,6 +47,8 @@
       <header class="bed-card__header">
         <h3>{{ bed.number }}</h3>
         <p>{{ bed.model }}</p>
+        {#- Shown only while preparing (style.css), kept current by main.js. -#}
+        <p class="bed-card__main-time" title="Избрано време за сесията">{{ bed.active_min_session if bed.status == 'running' else '' }} мин</p>
       </header>
       {{ bed_illustration(bed) }}
       <footer class="bed-card__footer" {{ 'hidden' if bed.status != 'running' }}>

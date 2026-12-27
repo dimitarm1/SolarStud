@@ -629,6 +629,8 @@
         card.dataset.activeMin = bed.active_min_session;
         card.dataset.coolMin = bed.cool_min_session;
         card.dataset.mainKnown = bed.main_known ? "1" : "0";
+        const mainTime = card.querySelector(".bed-card__main-time");
+        if (mainTime) mainTime.textContent = `${bed.active_min_session} мин`;
         if (footer) footer.hidden = false;
         startCardTicker(card, {
           onFinish: () => {
@@ -664,10 +666,13 @@
         const newStage = bed.status === "running" ? bed.stage : null;
         const stageChanged = currentStage !== newStage;
         const driftedTooFar = Math.abs(currentRemaining - (bed.remaining_min || 0)) > DRIFT_TOLERANCE_MIN;
+        // Minutes added while preparing change neither the stage nor the
+        // remaining preparation time, only the main time shown on the card.
+        const mainTimeChanged = newStage !== null && Number(card.dataset.activeMin) !== bed.active_min_session;
         // Only touch a card when something meaningful actually changed -
         // most polls should be visually silent, letting the local ticker
         // keep counting smoothly rather than fighting it every 3 seconds.
-        if (stageChanged || driftedTooFar) {
+        if (stageChanged || driftedTooFar || mainTimeChanged) {
           applyBedState(card, bed);
         }
         // The link dot updates every poll regardless - whether a real

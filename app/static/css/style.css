@@ -631,6 +631,21 @@ body {
   color: var(--text-dim);
 }
 
+/* The chosen tanning time, while the bed is still preparing (only for a
+   session started from the app - one started on the controller has no
+   known main time, see models._session_main_known) */
+.bed-card__header .bed-card__main-time {
+  display: none;
+  margin: 4px 0 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.bed-card.phase-prep[data-main-known="1"] .bed-card__main-time { display: block; }
+
 .bed-illustration {
   flex: 1;
   position: relative;
@@ -1633,7 +1648,13 @@ body {
   line-height: 1.5;
 }
 
-.field__hint--strong { color: var(--text-dim); }
+.field__hint--strong {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.field__hint--strong strong { color: var(--gold); }
 
 /* The lamp counter field doubles as its own overdue warning - once it's
    negative, flag it the same red as .action-btn--stop rather than adding

@@ -259,7 +259,7 @@
         </span>
         <span class="field__hint field__hint--strong">
           {% if bed.lamp_reset_at %}
-          Последна смяна на лампите: {{ bed.lamp_reset_at[8:10] }}.{{ bed.lamp_reset_at[5:7] }}.{{ bed.lamp_reset_at[:4] }}
+          Последна смяна на лампите: <strong>{{ bed.lamp_reset_at[8:10] }}.{{ bed.lamp_reset_at[5:7] }}.{{ bed.lamp_reset_at[:4] }}</strong>
           ({{ bed.lamp_reset_hours }} ч.)
           {% else %}
           Няма записана смяна на лампите.
