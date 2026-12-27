@@ -1421,11 +1421,20 @@
       return (await res.json()).cards[0] || null;
     }
 
+    // The list only shows while there's something typed: an empty field has
+    // nothing to look for (and listing every card on focus flickered, see
+    // the click-outside handler below). An answer for text that has changed
+    // since is dropped, so clearing the field can't bring the list back.
     async function runCardSearch(q) {
+      if (!q) {
+        paymentCardResults.hidden = true;
+        return;
+      }
       try {
         const res = await fetch(`/api/cards/search?q=${encodeURIComponent(q)}`);
         if (!res.ok) return;
         const data = await res.json();
+        if (paymentCardSearchInput.value.trim() !== q || paymentCardIdInput.value) return;
         paymentCardResults.innerHTML = "";
         if (!data.cards || data.cards.length === 0) {
           const opt = document.createElement("option");
@@ -1453,7 +1462,8 @@
       if (paymentCardIdInput.value) clearSelection();
       const q = paymentCardSearchInput.value.trim();
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => runCardSearch(q), 200);
+      if (!q) paymentCardResults.hidden = true;
+      else searchTimer = setTimeout(() => runCardSearch(q), 200);
     });
 
     paymentCardSearchInput.addEventListener("focus", () => {
@@ -2157,11 +2167,18 @@
       updateCardBalanceInfo();
     }
 
+    // As on the session card (runCardSearch): a list only for typed text,
+    // and none for text that has changed since.
     async function runCheckoutCardSearch(q) {
+      if (!q) {
+        checkoutCardResults.hidden = true;
+        return;
+      }
       try {
         const res = await fetch(`/api/cards/search?q=${encodeURIComponent(q)}`);
         if (!res.ok) return;
         const data = await res.json();
+        if (checkoutCardSearchInput.value.trim() !== q || checkoutCardIdInput.value) return;
         checkoutCardResults.innerHTML = "";
         if (!data.cards || data.cards.length === 0) {
           const opt = document.createElement("option");
@@ -2189,7 +2206,8 @@
       if (checkoutCardIdInput.value) clearCardSelection();
       const q = checkoutCardSearchInput.value.trim();
       clearTimeout(cardSearchTimer);
-      cardSearchTimer = setTimeout(() => runCheckoutCardSearch(q), 200);
+      if (!q) checkoutCardResults.hidden = true;
+      else cardSearchTimer = setTimeout(() => runCheckoutCardSearch(q), 200);
     });
 
     checkoutCardSearchInput.addEventListener("focus", () => {
