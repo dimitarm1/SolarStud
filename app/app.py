@@ -333,7 +333,7 @@ def update_bed_settings(bed_id):
         picture_path=request.form.get("picture_path", ""),
         controller_address=request.form.get("controller_address", ""),
         price_per_min=request.form.get("price_per_min", type=float, default=0.0),
-        lamp_hours=request.form.get("lamp_hours", type=int, default=models.DEFAULT_LAMP_HOURS),
+        lamp_hours=request.form.get("lamp_hours", type=int),  # None: leave the counter alone
     )
     return redirect(url_for("bed_detail", bed_id=bed_id))
 

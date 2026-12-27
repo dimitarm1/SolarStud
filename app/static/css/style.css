@@ -1628,6 +1628,8 @@ body {
   line-height: 1.5;
 }
 
+.field__hint--strong { color: var(--text-dim); }
+
 /* The lamp counter field doubles as its own overdue warning - once it's
    negative, flag it the same red as .action-btn--stop rather than adding
    a separate badge next to it. */

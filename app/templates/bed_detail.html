@@ -257,6 +257,14 @@
           Брои надолу с всяка пусната сесия (вкл. тестов пуск) и може да мине под нулата, ако лампите не са
           сменени навреме. При смяна на лампите въведете тук колко часа работа имат новите.
         </span>
+        <span class="field__hint field__hint--strong">
+          {% if bed.lamp_reset_at %}
+          Последна смяна на лампите: {{ bed.lamp_reset_at[8:10] }}.{{ bed.lamp_reset_at[5:7] }}.{{ bed.lamp_reset_at[:4] }}
+          ({{ bed.lamp_reset_hours }} ч.)
+          {% else %}
+          Няма записана смяна на лампите.
+          {% endif %}
+        </span>
       </label>
       </div>
 
@@ -308,7 +316,8 @@
     var text = document.getElementById("alert-dialog-text");
     if (dlg && text) {
       text.textContent =
-        "Лампите на {{ bed.number }} трябва да бъдат сменени — броячът е на {{ bed.lamp_remaining_hours }} ч.";
+        "Лампите на {{ bed.number }} трябва да бъдат сменени — броячът е на {{ bed.lamp_remaining_hours }} ч." +
+        {{ ((" Последна смяна: " ~ bed.lamp_reset_at[8:10] ~ "." ~ bed.lamp_reset_at[5:7] ~ "." ~ bed.lamp_reset_at[:4] ~ ".") if bed.lamp_reset_at else "") | tojson }};
       dlg.showModal();
     }
   });

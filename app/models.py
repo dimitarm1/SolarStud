@@ -296,10 +296,10 @@ def _serialize(conn, bed_row, session_row):
     bed["picture_src"] = _picture_src(bed_row["id"], bed_row["picture_path"])
     bed["is_demo"] = is_demo_address(bed_row["controller_address"])
     bed["link_status"] = _link_status_for(bed_row["controller_address"])
-    # Truncated toward zero, not floored - "90 min left" reads as "1 ч." and
+    # (_lamp_hours: truncated toward zero, not floored - "90 min left" reads as "1 ч." and
     # "90 min over" as "-1 ч.", same whole-number trimming either side of
-    # zero, rather than floor's -2 for the negative case.
-    bed["lamp_remaining_hours"] = math.trunc(bed_row["lamp_remaining_min"] / 60)
+    # zero, rather than floor's -2 for the negative case.)
+    bed["lamp_remaining_hours"] = _lamp_hours(bed_row["lamp_remaining_min"])
     bed["lamp_overdue"] = bed_row["lamp_remaining_min"] < 0
     if session_row is not None:
         stage, remaining_min = _stage_and_remaining(session_row)
@@ -387,21 +387,28 @@ def update_bed_settings(bed_id, number, model, prep_min, cool_min, picture_path,
     conn = db.get_connection()
     try:
         with db.transaction(conn):
-            bed = conn.execute("SELECT number, model, lamp_remaining_min FROM beds WHERE id = ?", (bed_id,)).fetchone()
+            bed = conn.execute(
+                "SELECT number, model, lamp_remaining_min, lamp_reset_at, lamp_reset_hours FROM beds WHERE id = ?",
+                (bed_id,),
+            ).fetchone()
             if bed is None:
                 raise ValueError(f"Unknown bed id {bed_id}")
-            # The lamp field shows the counter's current value and, same as
-            # every other field here, saving overwrites it with whatever's
-            # in the box - there's no separate "just change the lamps"
-            # action (see _consume_lamp_minutes for the other side of it,
-            # the per-session decrement).
-            lamp_remaining_min = (
-                bed["lamp_remaining_min"] if lamp_hours is None else max(0, int(lamp_hours)) * 60
-            )
+            # The lamp field shows the counter's current hours, and the form
+            # sends it back with every save. Only a changed number means the
+            # lamps were changed: then the counter restarts from it and the
+            # date is recorded. Any other save leaves the counter alone,
+            # minutes included (see _consume_lamp_minutes for the other side
+            # of it, the per-session decrement).
+            lamp_remaining_min = bed["lamp_remaining_min"]
+            lamp_reset_at, lamp_reset_hours = bed["lamp_reset_at"], bed["lamp_reset_hours"]
+            if lamp_hours is not None and int(lamp_hours) != _lamp_hours(lamp_remaining_min):
+                lamp_reset_hours = max(0, int(lamp_hours))
+                lamp_remaining_min = lamp_reset_hours * 60
+                lamp_reset_at = datetime.now().isoformat(timespec="seconds")
             conn.execute(
                 "UPDATE beds SET number = ?, model = ?, prep_min = ?, cool_min = ?, "
                 "picture_path = ?, controller_address = ?, price_per_min = ?, "
-                "lamp_remaining_min = ? WHERE id = ?",
+                "lamp_remaining_min = ?, lamp_reset_at = ?, lamp_reset_hours = ? WHERE id = ?",
                 (
                     number or bed["number"],
                     model or bed["model"],
@@ -411,11 +418,18 @@ def update_bed_settings(bed_id, number, model, prep_min, cool_min, picture_path,
                     controller_address,
                     price_per_min,
                     lamp_remaining_min,
+                    lamp_reset_at,
+                    lamp_reset_hours,
                     bed_id,
                 ),
             )
     finally:
         conn.close()
+
+
+def _lamp_hours(remaining_min):
+    """The lamp counter as shown: whole hours, truncated toward zero."""
+    return math.trunc(remaining_min / 60)
 
 
 def _consume_lamp_minutes(conn, bed_id, minutes):
