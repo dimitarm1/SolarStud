@@ -438,12 +438,23 @@ def chip_minutes_by_bed(client_number, studio_number, balance):
 
 
 def find_card_by_number(card_number):
+    """The card a scanned barcode belongs to. That's its card_number - or, for
+    a card with none, its own number (id): the old program's barcode cards
+    carry their client number, which legacy_import made the card's id, and
+    have no card_number of their own. A card that has one is never found by
+    its id, so a replaced (lost) card doesn't keep working."""
     card_number = (card_number or "").strip()
     if not card_number:
         return None
     conn = db.get_connection()
     try:
-        return conn.execute("SELECT * FROM cards WHERE card_number = ?", (card_number,)).fetchone()
+        card = conn.execute("SELECT * FROM cards WHERE card_number = ?", (card_number,)).fetchone()
+        if card is None and card_number.isdigit():
+            card = conn.execute(
+                "SELECT * FROM cards WHERE id = ? AND COALESCE(card_number, '') = ''",
+                (int(card_number),),
+            ).fetchone()
+        return card
     finally:
         conn.close()
 
@@ -459,6 +470,15 @@ def _check_card_number_unique(conn, card_number, exclude_card_id=None):
     existing = conn.execute(query, params).fetchone()
     if existing is not None:
         raise PaymentError(f"Вече има карта с номер \"{card_number}\" (№{existing['id']}).")
+    # A card with no barcode of its own is scanned by its number (see
+    # find_card_by_number) - a new barcode mustn't point there as well.
+    if card_number.isdigit():
+        owner = conn.execute(
+            "SELECT id FROM cards WHERE id = ? AND COALESCE(card_number, '') = '' AND id != ?",
+            (int(card_number), exclude_card_id or -1),
+        ).fetchone()
+        if owner is not None:
+            raise PaymentError(f"Баркодът \"{card_number}\" е номерът на карта №{owner['id']}, която се сканира с него.")
 
 
 def _add_card_lot(conn, card_id, recharge_option_id, username=None):
