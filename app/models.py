@@ -931,7 +931,61 @@ def start_session_with_payment(bed_id, total_min=DEFAULT_SESSION_MINUTES,
         conn.close()
 
 
-def stop_session(bed_id):
+def _refund_unused_minutes(conn, bed, session, username=None):
+    """Give back what the unused tanning minutes of a session stopped early
+    were paid with (see sales.plan_session_refund): cash is recorded as paid
+    out, barcode card money goes back onto the card, and chip card money
+    waits in chip_refunds until the card is in the reader. Also gives the
+    minutes back to the lamp counter. Returns the unused minutes (0: no
+    refund). Runs inside stop_session's transaction."""
+    stage, _ = _stage_and_remaining(session)
+    if session["is_test"] or stage not in ("prep", "active"):
+        return 0
+    elapsed_min = (datetime.now() - datetime.fromisoformat(session["started_at"])).total_seconds() / 60
+    if stage == "prep":
+        unused = session["total_min"]
+    else:  # a started minute counts as used
+        unused = max(0, math.floor(session["prep_min"] + session["total_min"] - elapsed_min))
+    if unused <= 0:
+        return 0
+    already = conn.execute(
+        "SELECT 1 FROM sales_log WHERE session_id = ? AND kind = 'session_payment' "
+        "AND (cash_amount < 0 OR card_amount < 0) "
+        "UNION SELECT 1 FROM chip_refunds WHERE session_id = ?",
+        (session["id"], session["id"]),
+    ).fetchone()
+    if already:  # a session is paid back once, whatever happens to it after
+        return 0
+    _consume_lamp_minutes(conn, bed["id"], -unused)
+    plan = sales.plan_session_refund(conn, session, unused, bed["price_per_min"])
+    what = f"Връщане за солариум №{bed['id']}: неизползвани {unused} мин"
+    if plan["cash"]:
+        sales.record_sale(conn, "session_payment", f"{what}, в брой", cash_amount=-plan["cash"],
+                          bed_id=bed["id"], session_id=session["id"], created_by=username)
+    for card_id, amount in plan["card"].items():
+        sales.restore_card_money(conn, card_id, amount)
+        sales.record_sale(conn, "session_payment", what + sales._paid_with_card_note(conn, card_id),
+                          card_amount=-amount, bed_id=bed["id"], card_id=card_id,
+                          session_id=session["id"], created_by=username)
+    for (client_number, studio_number), amount in plan["chip"].items():
+        known = sales.find_chip_card_by_client_number(client_number)
+        conn.execute(
+            "INSERT INTO chip_refunds (session_id, bed_id, client_number, studio_number, client_name, "
+            "amount, unused_min, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (session["id"], bed["id"], client_number, studio_number, known["name"] if known else "",
+             amount, unused, datetime.now().isoformat(timespec="seconds"), username),
+        )
+    returned = plan["cash"] + sum(plan["card"].values()) + sum(plan["chip"].values())
+    cash_back = min(session["cash_amount"], plan["cash"])
+    conn.execute(
+        "UPDATE sessions SET cash_amount = ROUND(MAX(0, cash_amount - ?), 2), "
+        "card_amount = ROUND(MAX(0, card_amount - ?), 2) WHERE id = ?",
+        (cash_back, round(returned - cash_back, 2), session["id"]),
+    )
+    return unused
+
+
+def stop_session(bed_id, username=None):
     """Stop a session - mirrors what the controller's own physical Stop
     button does (ProcessButtons() in the firmware):
 
@@ -948,24 +1002,31 @@ def stop_session(bed_id):
     For a real controller, the DB is only updated once the corresponding
     Set-Time handshake is confirmed, so the UI never claims a state the
     physical bed hasn't actually reached.
+
+    Tanning minutes left unused are paid back (_refund_unused_minutes).
+    Returns the session's id if something was, else None.
     """
     conn = db.get_connection()
     try:
         with db.transaction(conn):
             bed = conn.execute(
-                "SELECT controller_address FROM beds WHERE id = ?", (bed_id,)
+                "SELECT id, controller_address, price_per_min FROM beds WHERE id = ?", (bed_id,)
             ).fetchone()
             if bed is None:
                 raise ValueError(f"Unknown bed id {bed_id}")
 
             session = _current_session(conn, bed_id)
-            stage = _stage_and_remaining(session)[0] if session is not None else None
+            if session is None:
+                return None
+            stage = _stage_and_remaining(session)[0]
             enter_cooling = stage == "active" and session["cool_min"] > 0
 
             if not is_demo_address(bed["controller_address"]):
                 port = _require_serial_port()
                 cool_arg = session["cool_min"] if enter_cooling else 0
                 controller_link.set_time(port, bed["controller_address"], 0, 0, cool_arg)
+
+            refunded = _refund_unused_minutes(conn, bed, session, username)
 
             if enter_cooling:
                 new_started_at = _started_at_for(
@@ -986,6 +1047,7 @@ def stop_session(bed_id):
                     "WHERE bed_id = ? AND status = 'running'",
                     (datetime.now().isoformat(timespec="seconds"), bed_id),
                 )
+        return session["id"] if refunded else None
     finally:
         conn.close()
 

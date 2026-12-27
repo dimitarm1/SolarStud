@@ -1,6 +1,7 @@
 """Domain queries for bed/recharge pricing, loyalty cards, cosmetics stock,
 and the daily sales log."""
 
+import re
 from datetime import datetime
 
 import chipcard
@@ -1176,6 +1177,185 @@ def charge_chip_card_for_session(bed_id, total_min, requested_chip_amount, reade
 
     return plan
 
+
+# --- refunds for a session stopped early -----------------------------------
+
+CHIP_REFUND_ATTEMPTS = 3
+_ADDED_MINUTES_RE = re.compile(r"^Добавени (\d+) мин")
+
+
+def _session_payments(conn, session):
+    """The session's payments, newest first, each with the tanning minutes
+    it bought: [{row, minutes}]. A start entry doesn't say how many minutes
+    it was for, but each "add minutes" entry does, so the start's are what
+    remains of the session's total."""
+    rows = conn.execute(
+        "SELECT * FROM sales_log WHERE session_id = ? AND kind = 'session_payment' "
+        "AND voided_at IS NULL AND (cash_amount > 0 OR card_amount > 0) ORDER BY id DESC",
+        (session["id"],),
+    ).fetchall()
+    added = []
+    for row in rows:
+        match = _ADDED_MINUTES_RE.match(row["description"])
+        added.append(int(match.group(1)) if match else None)
+    if added.count(None) > 1:  # can't tell them apart: treat as one payment
+        return [{"rows": rows, "minutes": session["total_min"]}] if rows else []
+    start_min = session["total_min"] - sum(a for a in added if a is not None)
+    return [{"rows": [row], "minutes": a if a is not None else start_min} for row, a in zip(rows, added)]
+
+
+def plan_session_refund(conn, session, unused_min, flat_price):
+    """How much of a session's payments goes back for unused_min unused
+    tanning minutes. The latest minutes are given back first, and within one
+    payment its cash minutes first: a payment's card covers its first
+    minutes and cash the rest (see _allocate_card_payment). Each part goes
+    back at the value it was paid with. Returns {"cash", "card": {card_id:
+    amount}, "chip": {(client_number, studio_number): amount}}."""
+    plan = {"cash": 0.0, "card": {}, "chip": {}}
+    left = unused_min
+    for payment in _session_payments(conn, session):
+        if left <= 0:
+            break
+        minutes = max(0, payment["minutes"])
+        cash = sum(r["cash_amount"] for r in payment["rows"])
+        card = sum(r["card_amount"] for r in payment["rows"])
+        cash_min = min(minutes, round(cash / flat_price)) if flat_price > 0 and cash > 0 else 0
+        card_min = minutes - cash_min
+        take = min(left, cash_min)
+        if take:
+            plan["cash"] += cash * take / cash_min
+            left -= take
+        take = min(left, card_min)
+        if take and card > 0:
+            row = payment["rows"][0]
+            amount = card * take / card_min
+            if row["chip_client_number"] is not None:
+                key = (row["chip_client_number"], row["chip_studio_number"])
+                plan["chip"][key] = plan["chip"].get(key, 0.0) + amount
+            elif row["card_id"] is not None:
+                plan["card"][row["card_id"]] = plan["card"].get(row["card_id"], 0.0) + amount
+            left -= take
+    plan["cash"] = round(plan["cash"], 2)
+    plan["card"] = {k: round(v, 2) for k, v in plan["card"].items() if round(v, 2) > 0}
+    plan["chip"] = {k: round(v, 2) for k, v in plan["chip"].items() if round(v, 2) > 0}
+    return plan
+
+
+def restore_card_money(conn, card_id, amount):
+    """Put money taken from a barcode card back where it came from: the
+    lots most recently drawn on, newest first (FIFO drew them oldest first),
+    so it keeps its card type and per-bed prices."""
+    left = round(amount, 2)
+    for lot in conn.execute(
+        "SELECT * FROM card_lots WHERE card_id = ? AND remaining_amount < virtual_amount ORDER BY id DESC",
+        (card_id,),
+    ).fetchall():
+        if left <= 0:
+            break
+        add = round(min(left, lot["virtual_amount"] - lot["remaining_amount"]), 2)
+        conn.execute(
+            "UPDATE card_lots SET remaining_amount = ROUND(remaining_amount + ?, 2) WHERE id = ?",
+            (add, lot["id"]),
+        )
+        left = round(left - add, 2)
+    if left > 0:  # nothing drawn on any more (e.g. emptied lots got merged) - a lot of its own
+        conn.execute(
+            "INSERT INTO card_lots (card_id, recharge_option_id, virtual_amount, remaining_amount, "
+            "cash_price, created_at) VALUES (?, NULL, ?, ?, 0, ?)",
+            (card_id, left, left, datetime.now().isoformat(timespec="seconds")),
+        )
+
+
+def _chip_refund_row(conn, refund_id):
+    row = conn.execute("SELECT * FROM chip_refunds WHERE id = ?", (refund_id,)).fetchone()
+    if row is None:
+        raise PaymentError("Няма такова връщане по чип карта.")
+    return row
+
+
+def chip_refund_info(row):
+    label = f"№{row['client_number']}" + (f" - {row['client_name']}" if row["client_name"] else "")
+    return {
+        "id": row["id"], "amount": row["amount"], "label": label, "status": row["status"],
+        "attempts": row["attempts"], "max_attempts": CHIP_REFUND_ATTEMPTS,
+    }
+
+
+def attempt_chip_refund(refund_id, reader_name=None, username=None):
+    """One try at writing a pending refund back onto its chip card. Returns
+    chip_refund_info plus "error" (why this try failed). After the last
+    failed try the money is paid out in cash instead (status "cash")."""
+    conn = db.get_connection()
+    try:
+        row = _chip_refund_row(conn, refund_id)
+        if row["status"] != "pending":
+            return {**chip_refund_info(row), "error": None}
+        error = None
+        try:
+            card = chipcard.read_card(reader_name)
+            if (card["client_number"], card["studio_number"]) != (row["client_number"], row["studio_number"]):
+                error = "В четеца има друга карта."
+            elif card["balance"] is None:
+                error = "Балансът на картата не може да бъде прочетен."
+            else:
+                chipcard.write_card(reader_name, psc=_card_psc_bytes(card),
+                                    balance=round(card["balance"] + row["amount"], 2))
+        except chipcard.ChipCardError as exc:
+            error = str(exc)
+        now = datetime.now().isoformat(timespec="seconds")
+        with db.transaction(conn):
+            attempts = row["attempts"] + 1
+            what = f"Връщане за солариум №{row['bed_id']}: неизползвани {row['unused_min']} мин"
+            if error is None:
+                conn.execute("UPDATE chip_refunds SET attempts = ?, status = 'done', done_at = ? WHERE id = ?",
+                             (attempts, now, refund_id))
+                record_sale(conn, "session_payment", f"{what}, чип карта №{row['client_number']}",
+                            card_amount=-row["amount"], bed_id=row["bed_id"], session_id=row["session_id"],
+                            chip_client_number=row["client_number"], chip_studio_number=row["studio_number"],
+                            created_by=username)
+            elif attempts >= CHIP_REFUND_ATTEMPTS:
+                conn.execute("UPDATE chip_refunds SET attempts = ?, status = 'cash', done_at = ? WHERE id = ?",
+                             (attempts, now, refund_id))
+                record_sale(conn, "session_payment",
+                            f"{what}, в брой вместо на чип карта №{row['client_number']}",
+                            cash_amount=-row["amount"], bed_id=row["bed_id"], session_id=row["session_id"],
+                            chip_client_number=row["client_number"], chip_studio_number=row["studio_number"],
+                            created_by=username)
+            else:
+                conn.execute("UPDATE chip_refunds SET attempts = ? WHERE id = ?", (attempts, refund_id))
+        return {**chip_refund_info(_chip_refund_row(conn, refund_id)), "error": error}
+    finally:
+        conn.close()
+
+
+def session_refund_summary(session_id=None):
+    """What was given back for a stopped session (cash, barcode cards) and
+    its chip card refunds still waiting - or, with no session_id, every chip
+    card refund still waiting."""
+    conn = db.get_connection()
+    try:
+        result = {"cash": 0.0, "cards": [], "chips": []}
+        if session_id is not None:
+            rows = conn.execute(
+                "SELECT * FROM sales_log WHERE session_id = ? AND kind = 'session_payment' "
+                "AND (cash_amount < 0 OR card_amount < 0) AND chip_client_number IS NULL",
+                (session_id,),
+            ).fetchall()
+            result["cash"] = round(-sum(r["cash_amount"] for r in rows), 2)
+            for r in rows:
+                if r["card_id"] is not None and r["card_amount"] < 0:
+                    card = conn.execute("SELECT name, card_number FROM cards WHERE id = ?", (r["card_id"],)).fetchone()
+                    label = (card["card_number"] or f"№{r['card_id']}") + (f" - {card['name']}" if card and card["name"] else "")
+                    result["cards"].append({"amount": round(-r["card_amount"], 2), "label": label})
+            chips = conn.execute(
+                "SELECT * FROM chip_refunds WHERE session_id = ? AND status = 'pending'", (session_id,)
+            ).fetchall()
+        else:
+            chips = conn.execute("SELECT * FROM chip_refunds WHERE status = 'pending' ORDER BY id").fetchall()
+        result["chips"] = [chip_refund_info(r) for r in chips]
+        return result
+    finally:
+        conn.close()
 
 # --- cosmetics / products ------------------------------------------------
 

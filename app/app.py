@@ -226,12 +226,29 @@ def test_bed(bed_id):
     return _back_after_bed_action(bed_id)
 
 
-def _back_after_bed_action(bed_id, error=None):
+def _back_after_bed_action(bed_id, error=None, refund=None):
     """Back to wherever the action was chosen: the main screen's right-click
-    menu (its form sends from_main) or the session card."""
+    menu (its form sends from_main) or the session card. refund: a session
+    whose unused minutes were paid back - the page then tells the operator
+    (main.js, showRefunds)."""
     if request.form.get("from_main"):
-        return redirect(url_for("index", bed_id=bed_id if error else None, hw_error=error))
-    return redirect(url_for("bed_detail", bed_id=bed_id, hw_error=error))
+        return redirect(url_for("index", bed_id=bed_id if error else None, hw_error=error, refund=refund))
+    return redirect(url_for("bed_detail", bed_id=bed_id, hw_error=error, refund=refund))
+
+
+@app.route("/api/refunds")
+def refunds_summary():
+    return jsonify(sales.session_refund_summary(request.args.get("session_id", type=int)))
+
+
+@app.route("/api/chip-refunds/<int:refund_id>/attempt", methods=["POST"])
+def chip_refund_attempt(refund_id):
+    try:
+        return jsonify(sales.attempt_chip_refund(
+            refund_id, models.get_chip_reader_name() or None, username=_current_username(),
+        ))
+    except sales.PaymentError as exc:
+        return jsonify({"error": str(exc)}), 404
 
 
 @app.route("/bed/<int:bed_id>/stop", methods=["POST"])
@@ -239,10 +256,10 @@ def stop_bed(bed_id):
     if models.get_bed(bed_id) is None:
         abort(404)
     try:
-        models.stop_session(bed_id)
+        refunded_session = models.stop_session(bed_id, username=_current_username())
     except controller_link.ControllerLinkError as exc:
         return _back_after_bed_action(bed_id, error=str(exc))
-    return _back_after_bed_action(bed_id)
+    return _back_after_bed_action(bed_id, refund=refunded_session)
 
 
 @app.route("/bed/<int:bed_id>/skip-prep", methods=["POST"])

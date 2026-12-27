@@ -1109,6 +1109,85 @@
     document.getElementById("alert-dialog-ok").addEventListener("click", () => alertDialog.close());
   }
 
+  // The same dialog, waited for: resolves once the operator closes it.
+  function notice(text, buttonLabel = "Разбрах") {
+    return new Promise((resolve) => {
+      if (!alertDialog) {
+        window.alert(text);
+        resolve();
+        return;
+      }
+      const ok = document.getElementById("alert-dialog-ok");
+      document.getElementById("alert-dialog-text").textContent = text;
+      ok.textContent = buttonLabel;
+      alertDialog.addEventListener("close", () => {
+        ok.textContent = "Разбрах";
+        resolve();
+      }, { once: true });
+      alertDialog.showModal();
+      ok.focus();
+    });
+  }
+
+  // After a session was stopped early (?refund=<session id>, see app.py's
+  // _back_after_bed_action): say what to hand back in cash, then give the
+  // chip card its money - up to its allowed attempts, asking for the card
+  // between them, and paying it out in cash once they're used up. The main
+  // screen also picks up chip card refunds left waiting, e.g. if the
+  // operator went elsewhere before they were done.
+  async function showRefunds() {
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get("refund");
+    const onMainScreen = Boolean(document.querySelector(".bed-grid"));
+    if (!sessionId && !onMainScreen) return;
+    if (sessionId) {
+      params.delete("refund"); // not again on reload
+      const query = params.toString();
+      history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : "") + window.location.hash);
+    }
+    let summary;
+    try {
+      const res = await fetch(`/api/refunds${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`);
+      if (!res.ok) return;
+      summary = await res.json();
+    } catch (err) {
+      return;
+    }
+    const euro = (amount) => `${amount.toFixed(2)} €`;
+    if (summary.cash > 0) {
+      const cards = summary.cards.map((c) => `\n${euro(c.amount)} са върнати по карта ${c.label}.`).join("");
+      await notice(`Сесията е спряна преди края си.\n\nВърнете ${euro(summary.cash)} в брой на клиента.${cards}`);
+    }
+    for (const chip of summary.chips) {
+      let result = chip;
+      let error = null;
+      do {
+        if (error !== null) {
+          await notice(
+            `${error}\n\nПоставете чип карта ${chip.label} в четеца, за да ѝ се върнат ${euro(chip.amount)}.\n` +
+              `Опит ${result.attempts} от ${result.max_attempts}.`,
+            "Опитай отново"
+          );
+        }
+        try {
+          const res = await fetch(`/api/chip-refunds/${chip.id}/attempt`, { method: "POST" });
+          result = await res.json();
+          error = result.error;
+        } catch (err) {
+          error = "Мрежова грешка.";
+        }
+      } while (result.status === "pending");
+      if (result.status === "done") {
+        await notice(`${euro(chip.amount)} са върнати на чип карта ${chip.label}.`);
+      } else if (result.status === "cash") {
+        await notice(
+          `Сумата не можа да бъде върната на чип карта ${chip.label}.\n\nВърнете ${euro(chip.amount)} в брой на клиента.`
+        );
+      }
+    }
+  }
+  showRefunds();
+
   // A <input list=...> holding a value (e.g. bed_detail's lamp-hours field,
   // pre-filled on load or already set from a previous pick) would otherwise
   // have the browser's own datalist autocomplete filter the preset dropdown
