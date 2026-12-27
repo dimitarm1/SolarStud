@@ -1307,8 +1307,12 @@ def search_cards():
     results = [
         {
             "id": c["id"],
-            "label": " · ".join(part for part in [c["name"], c["phone"], c["card_number"]] if part)
-            or f"№{c['id']}",
+            # The card's number first, where a narrow field can't cut it off:
+            # its barcode, or for a card without one (from the old program)
+            # its own number, which is what's printed on it.
+            "label": " · ".join(
+                part for part in [c["card_number"] or f"№{c['id']}", c["name"], c["phone"]] if part
+            ),
             "balance": c["balance"],
         }
         for c in cards
