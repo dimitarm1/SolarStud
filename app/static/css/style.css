@@ -636,10 +636,9 @@ body {
    known main time, see models._session_main_known) */
 .bed-card__header .bed-card__main-time {
   display: none;
-  margin: 4px 0 0;
-  font-size: 34px;
+  margin: 2px 0 0;
+  font-size: 18px; /* as the bed's name above it (.bed-card__header h3) */
   font-weight: 700;
-  line-height: 1.1;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
 }
