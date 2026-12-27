@@ -481,22 +481,37 @@ def _check_card_number_unique(conn, card_number, exclude_card_id=None):
             raise PaymentError(f"Баркодът \"{card_number}\" е номерът на карта №{owner['id']}, която се сканира с него.")
 
 
-def _add_card_lot(conn, card_id, recharge_option_id, username=None):
+def _refill(conn, recharge_option_id, credit_amount=None):
+    """The card type to refill with, and how much: (option, credit, cash,
+    note). By default its full credit at its full price; a smaller credit
+    costs the same share of the price (10 of 30 € credit for a third of
+    25 €) and keeps the card type, so its per-bed prices still apply."""
     option = conn.execute(
         "SELECT * FROM recharge_options WHERE id = ? AND active = 1", (recharge_option_id,)
     ).fetchone()
     if option is None:
         raise PaymentError("Избраният тип карта не съществува или е неактивен.")
+    full = option["virtual_amount"]
+    credit = full if credit_amount is None else round(float(credit_amount), 2)
+    if not 0 < credit <= full:
+        raise PaymentError(f"Кредитът трябва да е между 0.01 и {full:.2f} € за този тип карта.")
+    if credit == full:
+        return option, full, option["cash_price"], ""
+    cash = round(credit * option["cash_price"] / full, 2)
+    return option, credit, cash, f" - частично, {credit:.2f} € от {full:.2f} €"
+
+
+def _add_card_lot(conn, card_id, recharge_option_id, username=None, credit_amount=None):
+    option, credit, cash, note = _refill(conn, recharge_option_id, credit_amount)
     now = datetime.now().isoformat(timespec="seconds")
     cur = conn.execute(
         "INSERT INTO card_lots (card_id, recharge_option_id, virtual_amount, remaining_amount, "
         "cash_price, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        (card_id, recharge_option_id, option["virtual_amount"], option["virtual_amount"],
-         option["cash_price"], now),
+        (card_id, recharge_option_id, credit, credit, cash, now),
     )
     record_sale(
-        conn, "card_recharge", f"Презареждане на карта №{card_id}: {option['name']}",
-        cash_amount=option["cash_price"], virtual_amount=option["virtual_amount"],
+        conn, "card_recharge", f"Презареждане на карта №{card_id}: {option['name']}{note}",
+        cash_amount=cash, virtual_amount=credit,
         card_id=card_id, recharge_option_id=recharge_option_id, lot_id=cur.lastrowid,
         created_by=username,
     )
@@ -610,12 +625,12 @@ def replace_card(card_id, new_card_number, deposit_amount):
         conn.close()
 
 
-def recharge_card(card_id, recharge_option_id, username=None):
+def recharge_card(card_id, recharge_option_id, username=None, credit_amount=None):
     conn = db.get_connection()
     try:
         with db.transaction(conn):
             _require_active_card(conn, card_id)
-            _add_card_lot(conn, card_id, recharge_option_id, username=username)
+            _add_card_lot(conn, card_id, recharge_option_id, username=username, credit_amount=credit_amount)
     finally:
         conn.close()
 
@@ -905,8 +920,9 @@ def issue_chip_card(name, phone, deposit_amount, recharge_option_id=None, reader
 
 
 def recharge_chip_card(recharge_option_id, reader_name=None, this_studio_number=0, *,
-                        allowed_studio_numbers, username=None):
-    """Add a recharge option's virtual amount to whatever's currently on
+                        allowed_studio_numbers, username=None, credit_amount=None):
+    """Add a recharge option's virtual amount (or, see _refill, a part of it)
+    to whatever's currently on
     the inserted card. The card's own balance is the source of truth -
     read fresh, added to, written back - so this is correct even if the
     card was last used (and its balance changed) by the old program, or
@@ -920,12 +936,8 @@ def recharge_chip_card(recharge_option_id, reader_name=None, this_studio_number=
 
     conn = db.get_connection()
     try:
-        option = conn.execute(
-            "SELECT * FROM recharge_options WHERE id = ? AND active = 1", (recharge_option_id,)
-        ).fetchone()
-        if option is None:
-            raise PaymentError("Избраният тип карта не съществува или е неактивен.")
-        new_balance = round(card["balance"] + option["virtual_amount"], 2)
+        option, credit, cash, note = _refill(conn, recharge_option_id, credit_amount)
+        new_balance = round(card["balance"] + credit, 2)
 
         chip_card = conn.execute(
             "SELECT * FROM chip_cards WHERE client_number = ?", (card["client_number"],)
@@ -937,8 +949,8 @@ def recharge_chip_card(recharge_option_id, reader_name=None, this_studio_number=
 
         with db.transaction(conn):
             record_sale(
-                conn, "card_recharge", f"Презареждане на чип карта {label}: {option['name']}",
-                cash_amount=option["cash_price"], virtual_amount=option["virtual_amount"],
+                conn, "card_recharge", f"Презареждане на чип карта {label}: {option['name']}{note}",
+                cash_amount=cash, virtual_amount=credit,
                 recharge_option_id=option["id"],
                 chip_client_number=card["client_number"], chip_studio_number=card["studio_number"],
                 created_by=username,

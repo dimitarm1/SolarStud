@@ -65,7 +65,8 @@
       <form class="card-summary__recharge" id="card-recharge-form" method="post"
             action="{{ url_for('card_recharge', card_id=card.id) }}"
             data-confirm="Презареждате карта №{{ card.id }}{% if card.card_number %} ({{ card.card_number }}){% endif %} с {{ recharge_options[0].virtual_amount }} € срещу {{ recharge_options[0].cash_price }} € в брой. Продължавате ли?"
-            data-confirm-yes="Да, презареди">
+            data-confirm-yes="Да, презареди" data-refill
+            data-card-label="{{ 'карта №' ~ card.id ~ (' (' ~ card.card_number ~ ')' if card.card_number else '') }}">
         <label class="field">
           <span class="field__label">Тип карта</span>
           <select class="field__input" name="recharge_option_id" required>
@@ -76,6 +77,11 @@
             </option>
             {% endfor %}
           </select>
+        </label>
+        <label class="field refill-credit">
+          <span class="field__label">Кредит, € <span class="refill-credit__cash" data-refill-cash></span></span>
+          <input class="field__input" type="number" name="credit_amount" step="0.01" min="0.01"
+                 max="{{ recharge_options[0].virtual_amount }}" value="{{ '%.2f'|format(recharge_options[0].virtual_amount) }}" required>
         </label>
         <button class="action-btn action-btn--start" type="submit">
           {{ icon('card', 'action-icon') }}
@@ -274,19 +280,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-  (function () {
-    var form = document.getElementById("card-recharge-form");
-    if (!form) return;
-    var select = form.elements.recharge_option_id;
-    var cardLabel = {{ ("карта №" ~ card.id ~ (" (" ~ card.card_number ~ ")" if card.card_number else "")) | tojson }};
-    select.addEventListener("change", function () {
-      var opt = select.options[select.selectedIndex];
-      form.dataset.confirm = "Презареждате " + cardLabel + " с " + opt.dataset.virtualAmount +
-        " € срещу " + opt.dataset.cashPrice + " € в брой. Продължавате ли?";
-    });
-  })();
-</script>
 {% endblock %}
 
 {% block bottom_buttons %}

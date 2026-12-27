@@ -483,6 +483,11 @@ body {
 }
 
 .card-summary__recharge .field { flex: 1; min-width: 0; margin: 0; }
+
+/* Refill credit: narrow beside the card type, with the cash it costs */
+.card-summary__recharge .field.refill-credit,
+.settings-form-row .field.refill-credit { flex: 0 0 170px; }
+.refill-credit__cash { text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--gold); }
 .card-summary__recharge .action-btn { width: auto; flex-shrink: 0; }
 
 .card-minutes th,

@@ -566,6 +566,41 @@
     }, true);
   }
 
+  // Card refill forms (data-refill: a barcode card's page, the Cards page's
+  // chip card panel). The credit starts at the card type's full amount and
+  // may be lowered; the cash due follows at the type's own rate, and the
+  // confirmation spells out exactly that. data-card-label names the card -
+  // for a chip card it's set when the card is read.
+  function initRefillForm(form) {
+    const select = form.elements.recharge_option_id;
+    const credit = form.elements.credit_amount;
+    const cashEl = form.querySelector("[data-refill-cash]");
+    const option = () => select.options[select.selectedIndex];
+    const cashDue = () => {
+      const full = parseFloat(option().dataset.virtualAmount);
+      const price = parseFloat(option().dataset.cashPrice);
+      const amount = parseFloat(credit.value || "0");
+      return amount >= full ? price : Math.round((amount * price / full) * 100) / 100;
+    };
+    function update() {
+      const cash = cashDue();
+      if (cashEl) cashEl.textContent = `(плаща ${cash.toFixed(2)} €)`;
+      form.dataset.confirm =
+        `Презареждате ${form.dataset.cardLabel || "картата"} с ${parseFloat(credit.value || "0").toFixed(2)} € ` +
+        `срещу ${cash.toFixed(2)} € в брой. Продължавате ли?`;
+    }
+    select.addEventListener("change", () => {
+      const full = parseFloat(option().dataset.virtualAmount);
+      credit.max = String(full);
+      credit.value = full.toFixed(2); // a new type starts at its full credit
+      update();
+    });
+    credit.addEventListener("input", update);
+    form.addEventListener("refill-label", update);
+    update();
+  }
+  document.querySelectorAll("form[data-refill]").forEach(initRefillForm);
+
   // Main screen live refresh: the controllers have their own physical
   // buttons, so a session can be set/started/stopped directly on a unit
   // with no PC involved at all. Poll the lightweight status endpoint often
@@ -2294,23 +2329,6 @@
   const chipClearForm = document.getElementById("chip-clear-form");
   const chipPrintHistoryLink = document.getElementById("chip-print-history-link");
 
-  // Keeps chipRechargeForm's data-confirm spelling out exactly what's about
-  // to happen (which client, how much is added, how much cash that costs) -
-  // dataset.clientNumber is set once per read (below), the option picked
-  // can change anytime after that.
-  const chipRechargeSelect = chipRechargeForm ? chipRechargeForm.elements.recharge_option_id : null;
-  function updateChipRechargeConfirm() {
-    if (!chipRechargeForm || !chipRechargeSelect || !chipRechargeForm.dataset.clientNumber) return;
-    const opt = chipRechargeSelect.options[chipRechargeSelect.selectedIndex];
-    if (!opt) return;
-    chipRechargeForm.dataset.confirm =
-      `Презареждате чип карта №${chipRechargeForm.dataset.clientNumber} с ${opt.dataset.virtualAmount} ` +
-      `€ срещу ${opt.dataset.cashPrice} € в брой. Продължавате ли?`;
-  }
-  if (chipRechargeSelect) {
-    chipRechargeSelect.addEventListener("change", updateChipRechargeConfirm);
-  }
-
   if (chipCardReadBtn) {
     async function readChipCard() {
       chipCardReadBtn.disabled = true;
@@ -2341,8 +2359,8 @@
           chipIssueForm.hidden = false;
         } else {
           chipRechargeForm.hidden = false;
-          chipRechargeForm.dataset.clientNumber = card.client_number;
-          updateChipRechargeConfirm();
+          chipRechargeForm.dataset.cardLabel = `чип карта №${card.client_number}`;
+          chipRechargeForm.dispatchEvent(new Event("refill-label"));
           chipClearForm.hidden = false;
           if (chipEditForm) {
             chipEditForm.action = `/cards/chip/${card.client_number}/update`;

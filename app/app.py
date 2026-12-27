@@ -826,6 +826,7 @@ def chip_card_recharge():
             this_studio_number=models.get_chip_studio_identity()["number"],
             allowed_studio_numbers=models.get_chip_known_studio_numbers(),
             username=_current_username(),
+            credit_amount=request.form.get("credit_amount", type=float, default=None),
         )
     except (sales.PaymentError, chipcard.ChipCardError) as exc:
         return redirect(url_for("cards_page", error=str(exc)))
@@ -927,6 +928,7 @@ def card_recharge(card_id):
         sales.recharge_card(
             card_id, request.form.get("recharge_option_id", type=int, default=None),
             username=_current_username(),
+            credit_amount=request.form.get("credit_amount", type=float, default=None),
         )
     except sales.PaymentError as exc:
         return redirect(url_for("card_detail", card_id=card_id, error=str(exc)))

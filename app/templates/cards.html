@@ -155,7 +155,7 @@
     <form id="chip-recharge-form" class="settings-form" method="post"
           action="{{ url_for('chip_card_recharge') }}" hidden style="margin-top:14px;"
           data-confirm="Презареждате чип картата с избрания тип карта - сумата се плаща в брой от клиента и операцията не може да се отмени оттук. Продължавате ли?"
-          data-confirm-yes="Да, презареди">
+          data-confirm-yes="Да, презареди" data-refill>
       <div class="settings-form-row">
         <label class="field">
           <span class="field__label">Тип карта</span>
@@ -167,6 +167,11 @@
             </option>
             {% endfor %}
           </select>
+        </label>
+        <label class="field refill-credit">
+          <span class="field__label">Кредит, € <span class="refill-credit__cash" data-refill-cash></span></span>
+          <input class="field__input" type="number" name="credit_amount" step="0.01" min="0.01"
+                 max="{{ recharge_options[0].virtual_amount }}" value="{{ '%.2f'|format(recharge_options[0].virtual_amount) }}" required>
         </label>
         <button class="action-btn action-btn--start" type="submit">
           {{ icon('card', 'action-icon') }}
