@@ -1475,8 +1475,10 @@
       if (paymentCardResults.options.length === 1) selectCardOption(paymentCardResults.options[0]);
     });
 
-    // Quick start: scanning a card while the focus is anywhere but a text
-    // field (the session-length dial has it when the page opens).
+    // Scanning a card while the focus is anywhere but a text field (the
+    // session-length dial has it when the page opens) selects it to pay
+    // with. It doesn't start the session: the scanner's own Enter is
+    // swallowed (captureCardScans), and the operator starts it deliberately.
     async function payWithScannedCard(number) {
       if (paymentCardSearchInput.dataset.enabled === "0") {
         showScanError("Студиото работи само с чип карти. Нищо не е стартирано.");
@@ -1493,7 +1495,6 @@
           return;
         }
         selectCard(card);
-        paymentForm.requestSubmit();
       } catch (err) {
         showScanError("Картата не може да бъде проверена. Нищо не е стартирано - опитайте отново.");
       }
