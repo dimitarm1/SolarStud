@@ -573,6 +573,7 @@
   // for a chip card it's set when the card is read.
   function initRefillForm(form) {
     const select = form.elements.recharge_option_id;
+    if (!select.options.length) return; // no card types yet
     const credit = form.elements.credit_amount;
     const cashEl = form.querySelector("[data-refill-cash]");
     const option = () => select.options[select.selectedIndex];

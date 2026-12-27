@@ -171,7 +171,10 @@
         <label class="field refill-credit">
           <span class="field__label">Кредит, € <span class="refill-credit__cash" data-refill-cash></span></span>
           <input class="field__input" type="number" name="credit_amount" step="0.01" min="0.01"
-                 max="{{ recharge_options[0].virtual_amount }}" value="{{ '%.2f'|format(recharge_options[0].virtual_amount) }}" required>
+                 {#- No card types yet on a new installation: nothing to refill with. -#}
+                 {% set first_type = recharge_options|first %}
+                 max="{{ first_type.virtual_amount if first_type else 0 }}"
+                 value="{{ '%.2f'|format(first_type.virtual_amount if first_type else 0) }}" required>
         </label>
         <button class="action-btn action-btn--start" type="submit">
           {{ icon('card', 'action-icon') }}
