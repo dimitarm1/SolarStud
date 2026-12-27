@@ -1299,8 +1299,11 @@ def search_cards():
         usable = found and (found["status"] == "active" or request.args.get("include_returned"))
         cards = [sales.get_card(found["id"])] if usable else []
     else:
+        # include_returned: as the Cards page lists them (the main screen's
+        # scan fallback); the payment pickers only want active cards.
         search = request.args.get("q", "").strip()
-        cards = sales.list_cards(status="active", search=search, limit=CARD_SEARCH_LIMIT)
+        status = None if request.args.get("include_returned") else "active"
+        cards = sales.list_cards(status=status, search=search, limit=CARD_SEARCH_LIMIT)
     results = [
         {
             "id": c["id"],

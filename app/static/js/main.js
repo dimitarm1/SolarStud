@@ -657,6 +657,7 @@
       document.getElementById("main-card-notice-text").textContent = text;
     };
 
+    const MIN_FALLBACK_LENGTH = 4;
     captureCardScans(async (number) => {
       showCardNotice("");
       if (bedGrid.dataset.barcodeCards === "0") {
@@ -664,10 +665,24 @@
         return;
       }
       try {
-        const res = await fetch(`/api/cards/search?include_returned=1&number=${encodeURIComponent(number)}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const card = (await res.json()).cards[0];
-        if (card) window.location.href = `/cards/${card.id}`;
+        const search = async (params) => {
+          const res = await fetch(`/api/cards/search?include_returned=1&${params}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return (await res.json()).cards;
+        };
+        const exact = await search(`number=${encodeURIComponent(number)}`);
+        if (exact.length) {
+          window.location.href = `/cards/${exact[0].id}`;
+          return;
+        }
+        // Not that exact barcode: some scanners send it a little differently
+        // (letter case, a leading zero, ...). Search the way the Cards page
+        // does - only opening a card, never charging one, so it's safe here.
+        // A few stray keys plus Enter mustn't jump away, hence the minimum.
+        const similar = number.length >= MIN_FALLBACK_LENGTH
+          ? await search(`q=${encodeURIComponent(number)}`) : [];
+        if (similar.length === 1) window.location.href = `/cards/${similar[0].id}`;
+        else if (similar.length > 1) window.location.href = `/cards?q=${encodeURIComponent(number)}`;
         else showCardNotice(`Няма карта с номер ${number}.`);
       } catch (err) {
         showCardNotice("Картата не може да бъде проверена - опитайте отново.");
