@@ -156,11 +156,17 @@ class _WindowApi:
     """Exposed to the page as window.pywebview.api.* (see create_window's
     js_api= below) - the frameless window has no native title bar, so the
     app's own 4 buttons (main.js) call back into here for what that bar
-    would otherwise do. .window is filled in right after create_window()
-    returns, since the window doesn't exist yet when this is constructed."""
+    would otherwise do. ._window is filled in right after create_window()
+    returns, since the window doesn't exist yet when this is constructed.
+
+    Everything kept here must start with "_": pywebview walks every other
+    attribute, recursively, for functions to expose to the page. Through the
+    window that reaches the native WinForms form, whose objects never end
+    (AccessibilityObject.Bounds.Empty.Empty...) - the page's API and its
+    loaded event then never arrive."""
 
     def __init__(self):
-        self.window = None
+        self._window = None
         self._maximized = False
 
     def _mark_maximized(self):
@@ -170,13 +176,13 @@ class _WindowApi:
         self._maximized = False
 
     def minimize(self):
-        self.window.minimize()
+        self._window.minimize()
 
     def toggle_maximize(self):
-        self.window.restore() if self._maximized else self.window.maximize()
+        self._window.restore() if self._maximized else self._window.maximize()
 
     def close(self):
-        self.window.destroy()
+        self._window.destroy()
 
 
 PAGE_LOAD_TIMEOUT_SECONDS = 20  # normally it takes a second or two
@@ -229,7 +235,7 @@ if __name__ == "__main__":
         width=WINDOW_WIDTH, height=WINDOW_HEIGHT, min_size=(1000, 650),
         frameless=True, easy_drag=False, js_api=window_api,
     )
-    window_api.window = window
+    window_api._window = window
     window.events.maximized += window_api._mark_maximized
     window.events.restored += window_api._mark_restored
     if models.get_window_mode() == "maximized":
